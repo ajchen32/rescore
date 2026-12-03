@@ -763,6 +763,56 @@ bool expect_sharpen_flat_white() {
 
 } // namespace
 
+// Four braced systems; the second and fourth are compact, with braces below
+// BRACE_MIN_HEIGHT_STAFF_MULT. Each must get its own strip around its whole brace.
+bool expect_compact_systems() {
+  constexpr int32_t W = 1700;
+  constexpr int32_t H = 2200;
+  constexpr int32_t PITCH = 16;
+  std::vector<uint8_t> page(static_cast<size_t>(W) * H, PAPER_GRAY);
+  const auto fill = [&](int32_t x0, int32_t y0, int32_t x1, int32_t y1) {
+    for (int32_t y = y0; y < y1; ++y) {
+      for (int32_t x = x0; x < x1; ++x) {
+        page[static_cast<size_t>(y) * W + x] = 0;
+      }
+    }
+  };
+  const int32_t bass_offsets[4] = {11 * PITCH, 7 * PITCH, 11 * PITCH, 7 * PITCH};
+  int32_t tops[4];
+  int32_t bottoms[4];
+  int32_t y = 250;
+  for (int32_t i = 0; i < 4; ++i) {
+    tops[i] = y;
+    bottoms[i] = y + bass_offsets[i] + 4 * PITCH + 2;
+    for (int32_t line = 0; line < 5; ++line) {
+      fill(170, y + line * PITCH, 1560, y + line * PITCH + 2);
+      fill(170, y + bass_offsets[i] + line * PITCH, 1560, y + bass_offsets[i] + line * PITCH + 2);
+    }
+    for (int32_t x : {170, 600, 1080, 1558}) {
+      fill(x, tops[i], x + 2, bottoms[i]);
+    }
+    // Brace tips stop just inside the outer staff lines, as engraved ones do.
+    fill(140, tops[i] + 2, 143, bottoms[i] - 2);
+    y = bottoms[i] + 160;
+  }
+
+  PppSliceResult* result = ppp_slice_page(page.data(), W, H, W);
+  bool ok = result != nullptr && result->count == 4;
+  for (int32_t i = 0; ok && i < 4; ++i) {
+    ok = result->ranges[i].y0 < tops[i] && result->ranges[i].y1 > bottoms[i] &&
+        (i == 0 || result->ranges[i].y0 >= bottoms[i - 1]) &&
+        (i == 3 || result->ranges[i].y1 <= tops[i + 1]);
+  }
+  if (!ok) {
+    std::printf("FAIL: compact systems, got %d strips\n", result != nullptr ? result->count : -1);
+    for (int32_t i = 0; result != nullptr && i < result->count; ++i) {
+      std::printf("  %d-%d\n", result->ranges[i].y0, result->ranges[i].y1);
+    }
+  }
+  ppp_slice_result_free(result);
+  return ok;
+}
+
 int main() {
   const int32_t default_interior_gap = static_cast<int32_t>(PAGE_HEIGHT * 0.025);
   const int32_t large_system_gap = static_cast<int32_t>(PAGE_HEIGHT * 0.08);
@@ -911,6 +961,7 @@ int main() {
   const bool clean_edge_ok =
       expect_edge_snap("edge-snap clean gutter", clean_page, GEN_WIDTH, GEN_HEIGHT, clean_geo, true);
 
+  const bool compact_systems_ok = expect_compact_systems();
   const bool sharpen_edge_ok = expect_sharpen_soft_edge();
   const bool sharpen_flat_ok = expect_sharpen_flat_white();
 
@@ -922,7 +973,7 @@ int main() {
       clean_gap_no_overlap_ok && clean_gap_gutter_ok && bridging_overlap_ok &&
       generated_two_system_ok && generated_lone_staff_ok &&
       pedal_edge_ok && bridged_edge_ok && clean_edge_ok &&
-      sharpen_edge_ok && sharpen_flat_ok) {
+      compact_systems_ok && sharpen_edge_ok && sharpen_flat_ok) {
     std::printf("PASS: brace-primary and fallback slicer tests succeeded\n");
     return 0;
   }

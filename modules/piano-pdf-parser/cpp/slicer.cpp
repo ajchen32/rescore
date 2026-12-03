@@ -1715,7 +1715,7 @@ struct BraceDetection {
 
 int32_t row_ink_from_x(const std::vector<uint8_t>& binary, int32_t width, int32_t x0, int32_t y);
 
-// True when rows [y0, y1] right of x0 contain at least five staff-like lines:
+// True when rows [y0, y1] right of x0 contain at least min_lines staff-like lines:
 // runs of rows where ink covers much of the width. Broken or faint lines still
 // pass (it counts ink, not unbroken runs); aligned stems and text do not.
 bool rows_have_staff_lines(
@@ -1723,7 +1723,8 @@ bool rows_have_staff_lines(
     int32_t width,
     int32_t x0,
     int32_t y0,
-    int32_t y1) {
+    int32_t y1,
+    int32_t min_lines = 5) {
   const int32_t start = std::clamp(x0, 0, width);
   const int32_t span = width - start;
   if (span <= 0) {
@@ -1738,7 +1739,7 @@ bool rows_have_staff_lines(
     }
     in_line = is_line;
   }
-  return lines >= 5;
+  return lines >= min_lines;
 }
 
 // Single-linkage clustering chains scattered text and note samples together, so
@@ -1865,6 +1866,33 @@ BraceDetection detect_braces(
   for (const YBlob& blob : blobs) {
     const int32_t blob_height = blob.y1 - blob.y0 + 1;
     if (blob_height >= min_height && blob_height <= max_height) {
+      detection.blobs.push_back({blob, Provenance::BRACE});
+      filtered_plain.push_back(blob);
+    }
+  }
+
+  // Compact systems have braces just under min_height. Lowering that bound would
+  // also loosen column clustering, so accept a shorter blob only when a whole
+  // grand staff sits beside it.
+  if (metrics.valid() && !column_centers.empty()) {
+    const int32_t compact_min_height =
+        static_cast<int32_t>(std::ceil(BRACE_COMPACT_MIN_HEIGHT_STAFF_MULT * metrics.staff_space));
+    // A brace's tips can stop a little inside the outer staff lines.
+    const int32_t staff_slack = std::max(1, static_cast<int32_t>(metrics.staff_space / 2));
+    for (const YBlob& blob : blobs) {
+      const int32_t blob_height = blob.y1 - blob.y0 + 1;
+      if (blob_height < compact_min_height || blob_height >= min_height) {
+        continue;
+      }
+      if (!rows_have_staff_lines(
+              binary,
+              width,
+              column_centers.front() + column_slack,
+              blob.y0 - staff_slack,
+              std::min(height - 1, blob.y1 + staff_slack),
+              GRAND_STAFF_LINES)) {
+        continue;
+      }
       detection.blobs.push_back({blob, Provenance::BRACE});
       filtered_plain.push_back(blob);
     }

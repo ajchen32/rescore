@@ -93,6 +93,11 @@ static constexpr double BRACE_MAX_STROKE_THICKNESS_MULT = 1.5;
 static constexpr double BRACE_MIN_HEIGHT_STAFF_MULT = 14.0;
 static constexpr double BRACE_MAX_HEIGHT_STAFF_MULT = 40.0;
 
+// Shorter braces (compact systems) still count down to this height when all ten
+// lines of a grand staff sit beside them.
+static constexpr double BRACE_COMPACT_MIN_HEIGHT_STAFF_MULT = 9.0;
+static constexpr int32_t GRAND_STAFF_LINES = 10;
+
 // Minimum air above/below a brace when nothing sticks out, in staff spaces.
 static constexpr double BRACE_PAD_STAFF_MULT = 3.0;
 
