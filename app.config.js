@@ -37,6 +37,7 @@ const config = {
     ...(isRelease ? [] : ["expo-dev-client"]),
     "expo-font",
     "expo-image",
+    "./plugins/withShareTarget",
     [
       "expo-image-picker",
       {

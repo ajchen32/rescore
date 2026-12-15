@@ -8,6 +8,7 @@ import {
   processPdf,
   type PagePreview,
   type ProgressEvent,
+  type SharedFile,
 } from "piano-pdf-parser-core";
 
 import { pageBookmarks, type Bookmark } from "../lib/bookmarks";
@@ -171,23 +172,8 @@ export function usePageImport({
     [clearProgressSubscription, setErrorMessage, setPhase, showSlicedScore]
   );
 
-  const handlePickPdf = useCallback(async () => {
-    const result = await DocumentPicker.getDocumentAsync({
-      type: "*/*",
-      copyToCacheDirectory: pickerCopyToCacheDirectory(),
-    });
-
-    if (result.canceled || !result.assets?.length) {
-      return;
-    }
-
-    const asset = result.assets[0];
-    if (!isPdfAsset(asset.name, asset.mimeType)) {
-      setPhase("error");
-      setErrorMessage("Please choose a PDF file.");
-      return;
-    }
-
+  // Opens a PDF in the page picker.
+  const importPdf = useCallback(async (asset: { uri: string; name: string }) => {
     onBeginImport();
     reset();
 
@@ -215,6 +201,53 @@ export function usePageImport({
     }
   }, [onBeginImport, reset, setErrorMessage, setPhase, setSelectedName]);
 
+  const handlePickPdf = useCallback(async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: "*/*",
+      copyToCacheDirectory: pickerCopyToCacheDirectory(),
+    });
+
+    if (result.canceled || !result.assets?.length) {
+      return;
+    }
+
+    const asset = result.assets[0];
+    if (!isPdfAsset(asset.name, asset.mimeType)) {
+      setPhase("error");
+      setErrorMessage("Please choose a PDF file.");
+      return;
+    }
+    await importPdf(asset);
+  }, [importPdf, setErrorMessage, setPhase]);
+
+  // Opens photos in the page picker, in the given order.
+  const importPhotos = useCallback(async (assets: { uri: string; name: string }[]) => {
+    onBeginImport();
+    reset();
+
+    setPageImportMode("photos");
+    setSelectedName(assets[0]?.name ?? "Photos");
+    setPhase("copying");
+
+    try {
+      const cachedUris = await copyImagesToAppCache(assets);
+      setPendingImageUris(cachedUris);
+      setPendingPdfUri(null);
+      setPhase("loadingPreviews");
+
+      const previews = await buildImagePreviews(cachedUris);
+      setPagePreviews(previews);
+      setSelectedPageIndices(new Set(previews.map((preview) => preview.pageIndex)));
+      setPhase("choosing");
+    } catch (error) {
+      setPhase("error");
+      setErrorMessage(errorFromUnknown(error));
+      setPendingImageUris([]);
+      setPagePreviews([]);
+      setSelectedPageIndices(new Set());
+    }
+  }, [onBeginImport, reset, setErrorMessage, setPhase, setSelectedName]);
+
   const handlePickPhotos = useCallback(async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
@@ -234,37 +267,35 @@ export function usePageImport({
       return;
     }
 
-    onBeginImport();
-    reset();
+    await importPhotos(
+      result.assets.map((asset, index) => ({
+        uri: asset.uri,
+        name: asset.fileName ?? `photo-${index + 1}.jpg`,
+      }))
+    );
+  }, [importPhotos, setErrorMessage, setPhase]);
 
-    const firstAsset = result.assets[0];
-    setPageImportMode("photos");
-    setSelectedName(firstAsset.fileName ?? "Photos");
-    setPhase("copying");
 
-    try {
-      const cachedUris = await copyImagesToAppCache(
-        result.assets.map((asset, index) => ({
-          uri: asset.uri,
-          name: asset.fileName ?? `photo-${index + 1}.jpg`,
-        }))
-      );
-      setPendingImageUris(cachedUris);
-      setPendingPdfUri(null);
-      setPhase("loadingPreviews");
-
-      const previews = await buildImagePreviews(cachedUris);
-      setPagePreviews(previews);
-      setSelectedPageIndices(new Set(previews.map((preview) => preview.pageIndex)));
-      setPhase("choosing");
-    } catch (error) {
-      setPhase("error");
-      setErrorMessage(errorFromUnknown(error));
-      setPendingImageUris([]);
-      setPagePreviews([]);
-      setSelectedPageIndices(new Set());
-    }
-  }, [onBeginImport, reset, setErrorMessage, setPhase, setSelectedName]);
+  // Files shared from another app: a PDF, or photos.
+  const importShared = useCallback(
+    async (files: SharedFile[]) => {
+      const pdf = files.find((file) => isPdfAsset(file.name, file.mimeType));
+      if (pdf) {
+        await importPdf(pdf);
+        return;
+      }
+      const photos = files.filter((file) => file.mimeType?.startsWith("image/"));
+      if (photos.length > 0) {
+        await importPhotos(photos);
+        return;
+      }
+      if (files.length > 0) {
+        setPhase("error");
+        setErrorMessage("Rescore can open a PDF or photos of sheet music.");
+      }
+    },
+    [importPdf, importPhotos, setErrorMessage, setPhase]
+  );
 
   const toggleBookmark = useCallback((pageIndex: number) => {
     setBookmarkedPages((current) => {
@@ -428,6 +459,7 @@ export function usePageImport({
     clearPageSelection,
     handlePickPdf,
     handlePickPhotos,
+    importShared,
     handleToggleReorderMode,
     handleTogglePage,
     handleSelectAllPages,

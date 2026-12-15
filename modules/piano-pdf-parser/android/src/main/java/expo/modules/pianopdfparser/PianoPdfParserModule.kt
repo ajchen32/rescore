@@ -1,12 +1,17 @@
 package expo.modules.pianopdfparser
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.provider.OpenableColumns
 import android.util.DisplayMetrics
+import android.os.Bundle
 import androidx.core.os.bundleOf
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -93,10 +98,27 @@ class PianoPdfParserModule : Module() {
   private val resampleSemaphore = Semaphore(MAX_CONCURRENT_RESAMPLES)
   private val displayWritesSincePrune = AtomicInteger(0)
 
+  // A share from another app that JS hasn't taken yet. The launch intent is read
+  // once; later shares arrive through OnNewIntent (MainActivity is singleTask).
+  private var pendingShare: Intent? = null
+  private var launchIntentChecked = false
+
   override fun definition() = ModuleDefinition {
     Name("PianoPdfParser")
 
-    Events("onProgress")
+    Events("onProgress", "onShare")
+
+    OnNewIntent { intent ->
+      if (isShare(intent)) {
+        launchIntentChecked = true
+        pendingShare = intent
+        sendEvent("onShare", Bundle.EMPTY)
+      }
+    }
+
+    AsyncFunction("takeSharedFiles") {
+      takeSharedFiles()
+    }
 
     AsyncFunction("resampleForDisplay") { uri: String, width: Int, height: Int ->
       resampleForDisplay(uri, width, height)
@@ -124,6 +146,62 @@ class PianoPdfParserModule : Module() {
       }
     }
   }
+
+  private fun isShare(intent: Intent?) =
+    intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE
+
+  /** Copies the files of a pending share into the cache and forgets the share. */
+  private fun takeSharedFiles(): List<Map<String, Any?>> {
+    if (!launchIntentChecked) {
+      launchIntentChecked = true
+      val launch = appContext.currentActivity?.intent
+      if (isShare(launch)) {
+        pendingShare = launch
+        // So a later read of the activity's intent doesn't import it again.
+        appContext.currentActivity?.intent = Intent(Intent.ACTION_MAIN)
+      }
+    }
+    val intent = pendingShare ?: return emptyList()
+    pendingShare = null
+    val context = appContext.reactContext ?: throw coded("IO_ERROR", "React context is unavailable.")
+    val uris = sharedUris(intent)
+    val folder = File(context.cacheDir, "shared").apply { mkdirs() }
+    return uris.mapIndexedNotNull { index, uri ->
+      val resolver = context.contentResolver
+      val type = resolver.getType(uri) ?: intent.type
+      var name = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+          if (c.moveToFirst()) c.getString(0) else null
+        }
+      }.getOrNull() ?: uri.lastPathSegment?.substringAfterLast('/') ?: "shared-${index + 1}"
+      name = name.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(120)
+      val dest = File(folder, "${System.currentTimeMillis()}-$index-$name")
+      val copied = runCatching {
+        resolver.openInputStream(uri)?.use { input ->
+          FileOutputStream(dest).use { input.copyTo(it) }
+        } != null
+      }.getOrDefault(false)
+      if (copied) mapOf("uri" to Uri.fromFile(dest).toString(), "name" to name, "mimeType" to type) else null
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun sharedUris(intent: Intent): List<Uri> =
+    if (intent.action == Intent.ACTION_SEND_MULTIPLE) {
+      if (Build.VERSION.SDK_INT >= 33) {
+        intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+      } else {
+        intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+      } ?: emptyList()
+    } else {
+      listOfNotNull(
+        if (Build.VERSION.SDK_INT >= 33) {
+          intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        }
+      )
+    }
 
   private fun processPdf(pdfUri: String, options: Map<String, Any?>?): Map<String, Any> {
     val context = appContext.reactContext ?: throw coded("IO_ERROR", "React context is unavailable.")

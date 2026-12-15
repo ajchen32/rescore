@@ -41,8 +41,15 @@ export type SlicerErrorCode =
   | "EMPTY_RESULT"
   | "UNSUPPORTED_URI";
 
+export type SharedFile = {
+  uri: string;
+  name: string;
+  mimeType: string | null;
+};
+
 declare class PianoPdfParserNative extends NativeModule<{
   onProgress: (event: ProgressEvent) => void;
+  onShare: () => void;
 }> {
   processPdf(
     pdfUri: string,
@@ -51,6 +58,8 @@ declare class PianoPdfParserNative extends NativeModule<{
   getPdfPagePreviews(pdfUri: string): Promise<PagePreview[]>;
   getPdfPagePreview(pdfUri: string, pageIndex: number): Promise<PagePreview>;
   processImages(imageUris: string[]): Promise<ProcessPdfResult>;
+  // Android only; missing on iOS and older builds.
+  takeSharedFiles?(): Promise<SharedFile[]>;
   // Missing from native builds that predate it; see resampleForDisplay below.
   resampleForDisplay?(uri: string, width: number, height: number): Promise<string>;
 }
@@ -59,6 +68,22 @@ const native = requireNativeModule<PianoPdfParserNative>("PianoPdfParser");
 
 export function addProgressListener(listener: (event: ProgressEvent) => void) {
   return native.addListener("onProgress", listener);
+}
+
+/** Calls `listener` when another app shares files to Rescore while it's open. */
+export function addShareListener(listener: () => void) {
+  return native.addListener("onShare", listener);
+}
+
+/**
+ * Files shared to Rescore from another app (a PDF, or photos), copied into the
+ * cache. Each share is returned once; empty when there is none.
+ */
+export async function takeSharedFiles(): Promise<SharedFile[]> {
+  if (typeof native.takeSharedFiles !== "function") {
+    return [];
+  }
+  return native.takeSharedFiles();
 }
 
 export async function getPdfPagePreviews(pdfUri: string): Promise<PagePreview[]> {

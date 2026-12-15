@@ -21,6 +21,7 @@ import {
 } from "../lib/corrections";
 import { bookmarkStartIndices, type Bookmark } from "../lib/bookmarks";
 import { useTheme } from "../lib/theme";
+import { addShareListener, takeSharedFiles } from "piano-pdf-parser-core";
 
 const NO_BOOKMARKS: Bookmark[] = [];
 
@@ -160,7 +161,34 @@ export default function HomeScreen() {
     setErrorMessage,
     onBeginImport: beginImport,
   });
-  const { reset: resetImport, clearPageSelection } = pageImport;
+  const { reset: resetImport, clearPageSelection, importShared } = pageImport;
+
+  // A PDF or photos shared from another app (e.g. Moose) open in the page picker.
+  // Shares wait while an import is running and are picked up when it ends.
+  const [shareSignal, setShareSignal] = useState(0);
+  useEffect(() => {
+    const subscription = addShareListener(() => setShareSignal((n) => n + 1));
+    return () => subscription.remove();
+  }, []);
+  const importBusy = pageImport.busy;
+  const takingShare = useRef(false);
+  useEffect(() => {
+    if (importBusy || takingShare.current) {
+      return;
+    }
+    takingShare.current = true;
+    void (async () => {
+      try {
+        const files = await takeSharedFiles().catch(() => []);
+        if (files.length > 0) {
+          await flushSave();
+          await importShared(files);
+        }
+      } finally {
+        takingShare.current = false;
+      }
+    })();
+  }, [flushSave, importBusy, importShared, shareSignal]);
 
   const shouldKeepAwake = pageImport.pickBusy || strips.length > 0;
   useEffect(() => {
