@@ -5,6 +5,8 @@ const { withAndroidManifest } = require("expo/config-plugins");
 const FILTERS = [
   { action: "android.intent.action.SEND", types: ["application/pdf", "image/*"] },
   { action: "android.intent.action.SEND_MULTIPLE", types: ["image/*"] },
+  // Moose's "add these PDFs to the library" (see ACTION_ADD_SCORES in the module).
+  { action: "com.pianopdfparser.app.action.ADD_SCORES", types: ["application/pdf"] },
 ];
 
 module.exports = function withShareTarget(config) {

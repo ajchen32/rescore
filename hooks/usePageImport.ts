@@ -15,6 +15,7 @@ import { pageBookmarks, type Bookmark } from "../lib/bookmarks";
 import { relabelPages, toReaderStrips, type ReaderStrip } from "../lib/corrections";
 import { errorFromUnknown } from "../lib/errors";
 import { buildImagePreviews, copyImagesToAppCache } from "../lib/images";
+import { addScoresToLibrary, type AddScoresResult } from "../lib/addScores";
 import { copyPdfToAppCache, isPdfAsset, pickerCopyToCacheDirectory } from "../lib/pdf";
 
 export type AppPhase =
@@ -37,6 +38,9 @@ type PageImportOptions = {
   setErrorMessage: Dispatch<SetStateAction<string | null>>;
   // Clears the open score before a new import starts.
   onBeginImport: () => void;
+  // After shared PDFs were saved straight to the library: their titles, and
+  // the names of any that failed.
+  onScoresAdded: (titles: string[], failed: string[]) => void;
 };
 
 /**
@@ -52,6 +56,7 @@ export function usePageImport({
   setBookmarks,
   setErrorMessage,
   onBeginImport,
+  onScoresAdded,
 }: PageImportOptions) {
   const [progress, setProgress] = useState<ProgressEvent | null>(null);
   const [pageImportMode, setPageImportMode] = useState<PageImportMode>("pdf");
@@ -65,6 +70,8 @@ export function usePageImport({
   // Picker pages marked as where a piece starts.
   const [bookmarkedPages, setBookmarkedPages] = useState<Set<number>>(new Set());
   const progressSubscription = useRef<ReturnType<typeof addProgressListener> | null>(null);
+  // While adding shared PDFs to the library: e.g. "Adding 2 of 5: Nocturne".
+  const [addingLabel, setAddingLabel] = useState<string | null>(null);
 
   const clearProgressSubscription = useCallback(() => {
     progressSubscription.current?.remove();
@@ -276,9 +283,44 @@ export function usePageImport({
   }, [importPhotos, setErrorMessage, setPhase]);
 
 
+  // PDFs sent to be added to the library (by Moose): each is sliced whole and
+  // saved as its own score, without the page picker.
+  const addToLibrary = useCallback(
+    async (pdfs: SharedFile[]) => {
+      onBeginImport();
+      reset();
+      clearProgressSubscription();
+      progressSubscription.current = addProgressListener((event) => {
+        setProgress(event);
+      });
+      setPhase("processing");
+      let result: AddScoresResult = { added: [], failed: [] };
+      try {
+        result = await addScoresToLibrary(pdfs, (index, title) => {
+          setAddingLabel(pdfs.length > 1 ? `Adding ${index + 1} of ${pdfs.length}: ${title}` : `Adding ${title}`);
+          setProgress(null);
+        });
+      } finally {
+        clearProgressSubscription();
+        setProgress(null);
+        setAddingLabel(null);
+        setPhase("idle");
+      }
+      onScoresAdded(result.added, result.failed);
+    },
+    [clearProgressSubscription, onBeginImport, onScoresAdded, reset, setPhase]
+  );
+
   // Files shared from another app: a PDF, or photos.
   const importShared = useCallback(
     async (files: SharedFile[]) => {
+      const forLibrary = files.filter(
+        (file) => file.addToLibrary && isPdfAsset(file.name, file.mimeType ?? "application/pdf")
+      );
+      if (forLibrary.length > 0) {
+        await addToLibrary(forLibrary);
+        return;
+      }
       const pdf = files.find((file) => isPdfAsset(file.name, file.mimeType));
       if (pdf) {
         await importPdf(pdf);
@@ -294,7 +336,7 @@ export function usePageImport({
         setErrorMessage("Rescore can open a PDF or photos of sheet music.");
       }
     },
-    [importPdf, importPhotos, setErrorMessage, setPhase]
+    [addToLibrary, importPdf, importPhotos, setErrorMessage, setPhase]
   );
 
   const toggleBookmark = useCallback((pageIndex: number) => {
@@ -425,8 +467,10 @@ export function usePageImport({
   // Busy covers the full-screen spinner; pickBusy also covers the page picker.
   const busy = phase === "copying" || phase === "loadingPreviews" || phase === "processing";
   const pickBusy = busy || phase === "choosing";
-  const busyMessage =
-    phase === "copying"
+  const slicingProgress = progress ? ` (page ${progress.pageIndex + 1} of ${progress.pageCount})` : "";
+  const busyMessage = addingLabel
+    ? `${addingLabel}…${slicingProgress}`
+    : phase === "copying"
       ? pageImportMode === "photos"
         ? "Copying photos…"
         : "Copying PDF…"

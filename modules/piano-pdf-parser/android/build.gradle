@@ -30,3 +30,8 @@ android {
     abortOnError false
   }
 }
+
+dependencies {
+  // AddScoresService runs a headless JS task.
+  implementation "com.facebook.react:react-android"
+}

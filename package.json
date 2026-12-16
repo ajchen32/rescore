@@ -1,7 +1,7 @@
 {
   "name": "piano-pdf-parser",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "dependencies": {
     "expo": "~57.0.24",
     "expo-constants": "~57.0.19",

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Pressable, Text, View } from "react-native";
+import { BackHandler, DeviceEventEmitter, Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -21,6 +21,7 @@ import {
 } from "../lib/corrections";
 import { bookmarkStartIndices, type Bookmark } from "../lib/bookmarks";
 import { useTheme } from "../lib/theme";
+import { LIBRARY_CHANGED } from "../lib/backgroundAdd";
 import { addShareListener, takeSharedFiles } from "piano-pdf-parser-core";
 
 const NO_BOOKMARKS: Bookmark[] = [];
@@ -151,6 +152,31 @@ export default function HomeScreen() {
     setColumnIndex(0);
   }, [resetReader, setColumnIndex, startNewScore]);
 
+  // Scores Moose added in the background while the library is open.
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(LIBRARY_CHANGED, () =>
+      setLibraryVersion((version) => version + 1)
+    );
+    return () => subscription.remove();
+  }, []);
+
+  // PDFs Moose sent straight to the library: show them and say what happened.
+  const handleScoresAdded = useCallback((titles: string[], failed: string[]) => {
+    setLibraryVersion((version) => version + 1);
+    const parts: string[] = [];
+    if (titles.length === 1) {
+      parts.push(`Added "${titles[0]}" to your library.`);
+    } else if (titles.length > 1) {
+      parts.push(`Added ${titles.length} scores to your library.`);
+    }
+    if (failed.length > 0) {
+      parts.push(`Couldn't add ${failed.map((title) => `"${title}"`).join(", ")}.`);
+    }
+    if (parts.length > 0) {
+      setErrorMessage(parts.join(" "));
+    }
+  }, []);
+
   const pageImport = usePageImport({
     phase,
     setPhase,
@@ -160,6 +186,7 @@ export default function HomeScreen() {
     setBookmarks,
     setErrorMessage,
     onBeginImport: beginImport,
+    onScoresAdded: handleScoresAdded,
   });
   const { reset: resetImport, clearPageSelection, importShared } = pageImport;
 

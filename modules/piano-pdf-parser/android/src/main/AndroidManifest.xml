@@ -1,2 +1,17 @@
-<manifest>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <application>
+    <!-- Moose's "Add to Rescore" without opening the app; see AddScoresService. -->
+    <service
+      android:name="expo.modules.pianopdfparser.AddScoresService"
+      android:exported="true"
+      android:foregroundServiceType="dataSync">
+      <intent-filter>
+        <action android:name="com.pianopdfparser.app.action.ADD_SCORES" />
+        <data android:mimeType="application/pdf" />
+      </intent-filter>
+    </service>
+  </application>
 </manifest>

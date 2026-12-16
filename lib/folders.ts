@@ -79,3 +79,27 @@ export function removeFolder<Item extends { folderId?: string | null }>(
     items: tree.items.map((item) => (item.folderId === folderId ? { ...item, folderId: parentId } : item)),
   };
 }
+
+/**
+ * Where a folder path like "Chopin/Preludes" leads: the deepest folder that already exists along it
+ * (names match ignoring case and extra spaces) and the names still to create below it, in order.
+ */
+export function planFolderPath(
+  folders: Folder[],
+  path: string
+): { parentId: string | null; create: string[] } {
+  const names = path
+    .split("/")
+    .map((name) => name.trim().replace(/\s+/g, " "))
+    .filter((name) => name.length > 0);
+  const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" }) === 0;
+  let parentId: string | null = null;
+  for (const [index, name] of names.entries()) {
+    const existing: Folder | undefined = childFolders(folders, parentId).find((folder) => same(folder.name, name));
+    if (!existing) {
+      return { parentId, create: names.slice(index) };
+    }
+    parentId = existing.id;
+  }
+  return { parentId, create: [] };
+}

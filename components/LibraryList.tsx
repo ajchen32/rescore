@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import { BackHandler, FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  CircleCheck,
   Folder as FolderIcon,
   FolderInput,
+  ListChecks,
   PencilLine,
+  Scissors,
   Trash2,
 } from "lucide-react-native";
 
@@ -27,6 +31,7 @@ import {
 import {
   deleteFolder,
   deleteScore,
+  deleteScores,
   formatScoreDate,
   loadLibrary,
   moveFolder,
@@ -34,6 +39,8 @@ import {
   renameFolder,
   renameScore,
   savedBookmarks,
+  splitPieceCount,
+  splitScore,
   type Library,
   type SavedScore,
 } from "../lib/library";
@@ -86,6 +93,10 @@ export function LibraryList({
   const [moveTarget, setMoveTarget] = useState<Target | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Target | null>(null);
   const [renaming, setRenaming] = useState(false);
+  // Scores ticked for deleting together; null when not selecting.
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [splitTarget, setSplitTarget] = useState<{ score: SavedScore; pieces: number } | null>(null);
   // Books whose bookmark list is shown.
   const [expandedBooks, setExpandedBooks] = useState<Set<string>>(new Set());
 
@@ -179,6 +190,51 @@ export function LibraryList({
 
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
 
+  const toggleSelected = useCallback((scoreId: string) => {
+    setSelected((current) => {
+      const next = new Set(current ?? []);
+      if (next.has(scoreId)) {
+        next.delete(scoreId);
+      } else {
+        next.add(scoreId);
+      }
+      return next;
+    });
+  }, []);
+
+  const endSelection = useCallback(() => {
+    setSelected(null);
+    setConfirmBulkDelete(false);
+  }, []);
+
+  // Back leaves selection mode (registered while selecting, so it runs first).
+  const selecting = selected !== null;
+  useEffect(() => {
+    if (!selecting) {
+      return;
+    }
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      endSelection();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [endSelection, selecting]);
+
+  // Drop ticks for scores that no longer exist (e.g. deleted elsewhere).
+  useEffect(() => {
+    if (library === null) {
+      return;
+    }
+    setSelected((current) => {
+      if (current === null) {
+        return current;
+      }
+      const existing = new Set(library.scores.map((score) => score.id));
+      const kept = [...current].filter((id) => existing.has(id));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [library]);
+
   const runAndReload = useCallback(
     async (action: () => Promise<unknown>) => {
       try {
@@ -204,7 +260,53 @@ export function LibraryList({
 
   const cancelDelete = useCallback(() => setDeleteTarget(null), []);
 
+  const handleBulkDeleteConfirm = useCallback(() => {
+    const ids = [...(selected ?? [])];
+    endSelection();
+    if (ids.length > 0) {
+      void runAndReload(() => deleteScores(ids));
+    }
+  }, [endSelection, runAndReload, selected]);
+
+  const cancelBulkDelete = useCallback(() => setConfirmBulkDelete(false), []);
+
+  const handleSplitConfirm = useCallback(() => {
+    const target = splitTarget;
+    setSplitTarget(null);
+    if (target) {
+      void runAndReload(() => splitScore(target.score.id));
+    }
+  }, [runAndReload, splitTarget]);
+
+  const cancelSplit = useCallback(() => setSplitTarget(null), []);
+
+  const splitItems = (target: Target): ActionSheetItem[] => {
+    if (target.kind !== "score") {
+      return [];
+    }
+    const pieces = splitPieceCount(target.score);
+    return pieces < 2
+      ? []
+      : [
+          {
+            label: `Split into ${pieces} scores`,
+            icon: Scissors,
+            onPress: () => setSplitTarget({ score: target.score, pieces }),
+          },
+        ];
+  };
+
   const actionItems = (target: Target): ActionSheetItem[] => [
+    ...(target.kind === "score"
+      ? [
+          {
+            label: "Select",
+            icon: ListChecks,
+            onPress: () => setSelected(new Set([target.score.id])),
+          },
+        ]
+      : []),
+    ...splitItems(target),
     { label: "Rename", icon: PencilLine, onPress: () => setRenameTarget(target) },
     { label: "Move to…", icon: FolderInput, onPress: () => setMoveTarget(target) },
     {
@@ -267,7 +369,7 @@ export function LibraryList({
       return (
         <Pressable
           onPress={() => onNavigate(folderPath(folders, folder.id).map((entry) => entry.id))}
-          onLongPress={() => setActionTarget({ kind: "folder", folder })}
+          onLongPress={selecting ? undefined : () => setActionTarget({ kind: "folder", folder })}
           delayLongPress={LONG_PRESS_DELAY_MS}
           className="flex-row items-center gap-3 border-b px-4 py-2.5"
           style={{ borderBottomColor: colors.border }}
@@ -319,14 +421,31 @@ export function LibraryList({
     const bookmarkCount = savedBookmarks(score).length;
     const expanded = expandedBooks.has(score.id);
     const Chevron = expanded ? ChevronDown : ChevronRight;
+    const ticked = selected?.has(score.id) ?? false;
+    const Tick = ticked ? CircleCheck : Circle;
     return (
       <Pressable
-        onPress={() => onOpen(score.id)}
-        onLongPress={() => setActionTarget({ kind: "score", score })}
+        onPress={() => (selecting ? toggleSelected(score.id) : onOpen(score.id))}
+        onLongPress={
+          selecting ? () => toggleSelected(score.id) : () => setActionTarget({ kind: "score", score })
+        }
         delayLongPress={LONG_PRESS_DELAY_MS}
+        accessibilityState={selecting ? { selected: ticked } : undefined}
         className="flex-row items-center border-b py-2.5 pl-4 pr-2"
-        style={{ borderBottomColor: colors.border }}
+        style={{
+          borderBottomColor: colors.border,
+          backgroundColor: ticked ? colors.control : undefined,
+        }}
       >
+        {selecting && (
+          <View className="mr-3">
+            <Tick
+              size={22}
+              color={ticked ? colors.controlActive : colors.textMuted}
+              strokeWidth={2}
+            />
+          </View>
+        )}
         <View className="min-w-0 flex-1">
           <Text className="text-base font-medium" style={{ color: colors.text }} numberOfLines={1}>
             {score.title}
@@ -339,7 +458,7 @@ export function LibraryList({
               : `${score.stripCount} ${score.stripCount === 1 ? "system" : "systems"}`}
           </Text>
         </View>
-        {bookmarkCount > 0 && !searching && (
+        {bookmarkCount > 0 && !searching && !selecting && (
           <Pressable
             onPress={() => toggleBook(score.id)}
             hitSlop={8}
@@ -410,6 +529,70 @@ export function LibraryList({
             </Text>
           }
           renderItem={renderRow}
+        />
+      )}
+
+      {selected !== null && (
+        <View
+          className="flex-row items-center gap-2 border-t py-2"
+          style={{
+            borderTopColor: colors.border,
+            backgroundColor: colors.surfaceElevated,
+            marginLeft: -insets.left,
+            marginRight: -insets.right,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 8 + insets.right,
+          }}
+        >
+          <Text className="flex-1 text-base font-medium" style={{ color: colors.text }}>
+            {selected.size} selected
+          </Text>
+          <Pressable
+            onPress={endSelection}
+            accessibilityRole="button"
+            className="rounded-full px-4 py-2"
+          >
+            <Text className="text-base" style={{ color: colors.text }}>
+              Cancel
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setConfirmBulkDelete(true)}
+            disabled={selected.size === 0}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${selected.size} selected`}
+            className="flex-row items-center gap-2 rounded-full px-4 py-2"
+            style={{
+              backgroundColor: colors.destructiveBg,
+              opacity: selected.size === 0 ? 0.5 : 1,
+            }}
+          >
+            <Trash2 size={18} color={colors.destructive} strokeWidth={2} />
+            <Text className="text-base font-medium" style={{ color: colors.destructive }}>
+              Delete
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
+      {confirmBulkDelete && selected !== null && (
+        <ConfirmDialog
+          title={`Delete ${selected.size} ${selected.size === 1 ? "score" : "scores"}?`}
+          message="This can't be undone."
+          confirmLabel="Delete"
+          destructive
+          onConfirm={handleBulkDeleteConfirm}
+          onCancel={cancelBulkDelete}
+        />
+      )}
+
+      {splitTarget && (
+        <ConfirmDialog
+          title={`Split "${splitTarget.score.title}" into ${splitTarget.pieces} scores?`}
+          message="Each bookmarked piece becomes its own score in the same folder, and this one is replaced by them."
+          confirmLabel="Split"
+          onConfirm={handleSplitConfirm}
+          onCancel={cancelSplit}
         />
       )}
 

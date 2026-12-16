@@ -45,6 +45,12 @@ export type SharedFile = {
   uri: string;
   name: string;
   mimeType: string | null;
+  // Sent with "add to library" shares (from Moose): the score's title.
+  title?: string | null;
+  // Save straight to the library, one score per PDF, without the page picker.
+  addToLibrary?: boolean;
+  // With addToLibrary: the library folder to file them in, e.g. "Chopin/Preludes" (made if missing).
+  folder?: string | null;
 };
 
 declare class PianoPdfParserNative extends NativeModule<{
@@ -60,6 +66,8 @@ declare class PianoPdfParserNative extends NativeModule<{
   processImages(imageUris: string[]): Promise<ProcessPdfResult>;
   // Android only; missing on iOS and older builds.
   takeSharedFiles?(): Promise<SharedFile[]>;
+  // Android only: reports a background add (see AddScoresService) back to the app that sent it.
+  finishBackgroundAdd?(token: string, added: string[], failed: string[]): Promise<void>;
   // Missing from native builds that predate it; see resampleForDisplay below.
   resampleForDisplay?(uri: string, width: number, height: number): Promise<string>;
 }
@@ -84,6 +92,13 @@ export async function takeSharedFiles(): Promise<SharedFile[]> {
     return [];
   }
   return native.takeSharedFiles();
+}
+
+/** Ends a background add started by AddScoresService, telling the sender what was added. */
+export async function finishBackgroundAdd(token: string, added: string[], failed: string[]): Promise<void> {
+  if (typeof native.finishBackgroundAdd === "function") {
+    await native.finishBackgroundAdd(token, added, failed);
+  }
 }
 
 export async function getPdfPagePreviews(pdfUri: string): Promise<PagePreview[]> {

@@ -8,8 +8,9 @@ import {
   mergedStartY0,
   type ReaderStrip,
 } from "./corrections";
-import { canMoveFolder, removeFolder, type Folder } from "./folders";
+import { canMoveFolder, planFolderPath, removeFolder, type Folder } from "./folders";
 import type { Bookmark } from "./bookmarks";
+import { bookPieces } from "./splitBook";
 import { getImagePixelSize } from "./splitStrip";
 
 export type SavedStrip = {
@@ -154,6 +155,7 @@ function finalizeScoreUris(score: SavedScore): SavedScore {
   return {
     ...score,
     strips: rewriteStripUris(score.strips, finalDir),
+    garbage: score.garbage ? rewriteStripUris(score.garbage, finalDir) : undefined,
   };
 }
 
@@ -460,14 +462,83 @@ function bookmarksToSave(bookmarks: Bookmark[] | undefined): Bookmark[] | undefi
 }
 
 export async function deleteScore(id: string): Promise<void> {
-  deleteDirectoryIfExists(scoreDirectory(id));
+  await deleteScores([id]);
+}
+
+/** Deletes several scores with a single library write. */
+export async function deleteScores(ids: readonly string[]): Promise<void> {
+  const doomed = new Set(ids);
+  for (const id of doomed) {
+    deleteDirectoryIfExists(scoreDirectory(id));
+  }
 
   const library = await loadLibrary();
   const nextLibrary: Library = {
     ...library,
-    scores: library.scores.filter((entry) => entry.id !== id),
+    scores: library.scores.filter((entry) => !doomed.has(entry.id)),
   };
   await writeLibrary(nextLibrary);
+}
+
+/** How many scores splitting this one at its bookmarks would make (1: nothing to split). */
+export function splitPieceCount(score: SavedScore): number {
+  const bookmarks = savedBookmarks(score);
+  if (bookmarks.length === 0) {
+    return 1;
+  }
+  return bookPieces(score.title, score.strips.map(savedStripToReaderStrip), [], bookmarks).length;
+}
+
+/**
+ * Splits a book into one score per bookmark, filed in the same folder, then
+ * removes the book. The new scores are only kept if all of them saved.
+ * Returns how many scores were made.
+ */
+export async function splitScore(id: string): Promise<number> {
+  const book = await loadScore(id);
+  const pieces = bookPieces(
+    book.title,
+    book.strips.map(savedStripToReaderStrip),
+    (book.garbage ?? []).map(savedStripToReaderStrip),
+    savedBookmarks(book)
+  );
+  if (pieces.length < 2) {
+    throw new Error("Add bookmarks where each piece starts to split this score.");
+  }
+
+  const otherScores = (await loadLibrary()).scores.filter((score) => score.id !== id);
+  const titles: string[] = [];
+  for (const piece of pieces) {
+    const title = uniqueScoreTitle(piece.title, [
+      ...otherScores,
+      ...titles.map((taken) => ({ title: taken }) as SavedScore),
+    ]);
+    titles.push(title);
+  }
+
+  const created: string[] = [];
+  try {
+    // Saved last to first: each new score goes to the top of the library, so
+    // they end up listed in reading order.
+    for (let i = pieces.length - 1; i >= 0; i--) {
+      const { id: newId } = await saveScore({
+        title: titles[i],
+        strips: pieces[i].strips,
+        garbage: pieces[i].garbage,
+        portraitVisibleCount: resolvePortraitVisibleCount(book),
+        landscapeVisibleCount: resolveLandscapeVisibleCount(book),
+        folderId: book.folderId ?? null,
+        bookmarks: [],
+      });
+      created.push(newId);
+    }
+  } catch (error) {
+    await deleteScores(created);
+    throw error;
+  }
+
+  await deleteScores([id]);
+  return pieces.length;
 }
 
 export async function renameScore(id: string, title: string): Promise<SavedScore> {
@@ -553,4 +624,20 @@ export async function moveFolder(id: string, parentId: string | null): Promise<v
     ...library,
     folders: folders.map((folder) => (folder.id === id ? { ...folder, parentId } : folder)),
   });
+}
+
+/**
+ * The folder at `path` ("Chopin/Preludes"), made where missing; null for an empty path (the library root).
+ */
+export async function ensureFolderPath(path: string | null | undefined): Promise<string | null> {
+  if (!path?.trim()) {
+    return null;
+  }
+  const { folders } = await loadLibrary();
+  const plan = planFolderPath(folders ?? [], path);
+  let parentId = plan.parentId;
+  for (const name of plan.create) {
+    parentId = (await createFolder(name, parentId)).id;
+  }
+  return parentId;
 }

@@ -4,6 +4,7 @@ import {
   folderItemCount,
   folderPath,
   isInsideFolder,
+  planFolderPath,
   removeFolder,
   resolveParentId,
   type Folder,
@@ -81,5 +82,31 @@ describe("folder tree", () => {
   it("ignores deleting a folder that doesn't exist", () => {
     const tree = { folders, items };
     expect(removeFolder(tree, "nope")).toBe(tree);
+  });
+});
+
+describe("planFolderPath", () => {
+  it("finds a whole existing path, ignoring case and spaces", () => {
+    expect(planFolderPath(folders, " chopin /  NOCTURNES ")).toEqual({ parentId: "nocturnes", create: [] });
+  });
+
+  it("stops at the deepest existing folder and lists the rest to make", () => {
+    expect(planFolderPath(folders, "Chopin/Preludes/Op. 28")).toEqual({
+      parentId: "chopin",
+      create: ["Preludes", "Op. 28"],
+    });
+  });
+
+  it("makes everything when the first level is new", () => {
+    expect(planFolderPath(folders, "Debussy/Préludes")).toEqual({ parentId: null, create: ["Debussy", "Préludes"] });
+  });
+
+  it("treats an empty path as the library root", () => {
+    expect(planFolderPath(folders, " / ")).toEqual({ parentId: null, create: [] });
+  });
+
+  it("only matches a name under the right parent", () => {
+    // "Nocturnes" exists inside Chopin, not at the top level.
+    expect(planFolderPath(folders, "Nocturnes")).toEqual({ parentId: null, create: ["Nocturnes"] });
   });
 });
