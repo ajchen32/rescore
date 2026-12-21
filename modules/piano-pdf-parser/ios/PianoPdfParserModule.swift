@@ -667,9 +667,7 @@ public class PianoPdfParserModule: Module {
     let masterWidth = max(Int((CGFloat(range.x1 - range.x0) * k).rounded()), 1)
     let masterHeight = max(Int((CGFloat(range.y1 - range.y0) * k).rounded()), 1)
 
-    guard let colorSpace = CGColorSpaceCreateDeviceGray() else {
-      throw exception(code: "IO_ERROR", message: "Failed to create grayscale color space.")
-    }
+    let colorSpace = CGColorSpaceCreateDeviceGray()
 
     var pixels = [UInt8](repeating: 255, count: masterWidth * masterHeight)
     let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
@@ -932,10 +930,7 @@ public class PianoPdfParserModule: Module {
     let data = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
     data.initialize(repeating: 255, count: bufferSize)
 
-    guard let colorSpace = CGColorSpaceCreateDeviceGray() else {
-      data.deallocate()
-      throw exception(code: "IO_ERROR", message: "Failed to create grayscale color space.")
-    }
+    let colorSpace = CGColorSpaceCreateDeviceGray()
 
     guard let context = CGContext(
       data: data,
@@ -989,10 +984,7 @@ public class PianoPdfParserModule: Module {
     let data = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
     data.initialize(repeating: 255, count: bufferSize)
 
-    guard let colorSpace = CGColorSpaceCreateDeviceGray() else {
-      data.deallocate()
-      throw exception(code: "IO_ERROR", message: "Failed to create grayscale color space.")
-    }
+    let colorSpace = CGColorSpaceCreateDeviceGray()
 
     guard let context = CGContext(
       data: data,

@@ -24,7 +24,8 @@ import { spawnSync } from "node:child_process";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const androidDir = join(root, "android");
 const appId = "com.pianopdfparser.app";
-const phoneAbis = "armeabi-v7a,arm64-v8a";
+// 64-bit ARM only: every current phone; 32-bit code would add ~25 MB.
+const phoneAbis = "arm64-v8a";
 const install = process.argv.includes("--install");
 
 const sdkDir =

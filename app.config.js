@@ -53,6 +53,25 @@ const config = {
         imageWidth: 180,
       },
     ],
+    [
+      "expo-build-properties",
+      {
+        // Apps built with the iOS 27 SDK fail at launch without the scene lifecycle.
+        ios: { enableSceneSupport: true },
+        android: {
+          // Shrink and optimise release code (R8). Native code finds these classes by name.
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          extraProguardRules: [
+            "-keep class expo.modules.pianopdfparser.** { *; }",
+            "-keep class com.google.mediapipe.** { *; }",
+            "-keep class com.google.protobuf.** { *; }",
+            "-dontwarn com.google.mediapipe.**",
+            "-dontwarn com.google.protobuf.**",
+          ].join("\n"),
+        },
+      },
+    ],
   ],
 };
 

@@ -14,16 +14,17 @@ Pod::Spec.new do |s|
 
   s.dependency 'ExpoModulesCore'
 
-  s.source_files = [
-    '**/*.{h,m,mm,swift}',
-    '../cpp/**/*.{h,cpp}'
-  ]
+  # CocoaPods ignores files outside the pod folder, so RasterUnit.cpp and
+  # SlicerUnit.cpp #include the same ../cpp sources Android's CMakeLists.txt builds.
+  s.source_files = '*.{h,m,mm,cpp,swift}'
+  # Framework targets can't use a bridging header; Swift sees public headers
+  # through the module instead. Keep the C++ headers out of that module.
+  s.public_header_files = 'SlicerBridge.h'
 
   s.frameworks = 'PDFKit', 'UIKit', 'CoreGraphics', 'ImageIO'
 
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
-    'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17',
-    'SWIFT_OBJC_BRIDGING_HEADER' => '${PODS_TARGET_SRCROOT}/PianoPdfParser-Bridging-Header.h'
+    'CLANG_CXX_LANGUAGE_STANDARD' => 'c++17'
   }
 end
