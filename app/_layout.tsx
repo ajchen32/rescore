@@ -10,11 +10,18 @@ import { ThemeProvider, useTheme } from "../lib/theme";
 void SplashScreen.preventAutoHideAsync();
 
 function RootStack() {
-  const { darkMode, colors } = useTheme();
+  const { ready, darkMode, colors } = useTheme();
 
+  // The launch screen stays until the saved dark mode is known, so the first
+  // frame is already in the right colours; never longer than a moment, though.
   useEffect(() => {
-    void SplashScreen.hideAsync();
-  }, []);
+    if (ready) {
+      void SplashScreen.hideAsync();
+      return undefined;
+    }
+    const timer = setTimeout(() => void SplashScreen.hideAsync(), 1500);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   return (
     <>

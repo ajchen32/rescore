@@ -1,5 +1,10 @@
 import { Pressable, Text, View } from "react-native";
-import { ArrowUpToLine, Bookmark as BookmarkIcon, Scissors, Trash2 } from "lucide-react-native";
+import {
+  ArrowUpToLine,
+  Bookmark as BookmarkIcon,
+  Scissors,
+  Trash2,
+} from "lucide-react-native";
 
 import { ClippedStripImage, StackedStripImages } from "./StripStack";
 import { IconButton } from "./IconButton";
@@ -60,7 +65,7 @@ export function StripRow({
   onSplit,
   onDelete,
 }: StripRowProps) {
-  const { colors } = useTheme();
+  const { colors, darkPage } = useTheme();
   const contentHeight = extraPageBreakSpacing
     ? Math.max(0, height - PAGE_BREAK_EXTRA_HEIGHT)
     : height;
@@ -80,8 +85,9 @@ export function StripRow({
 
   return (
     <View
-      className={`w-full ${inverted ? "bg-black" : "bg-white"}`}
+      className="w-full"
       style={{
+        backgroundColor: inverted ? darkPage : "#FFFFFF",
         width,
         height,
         paddingBottom: extraPageBreakSpacing ? PAGE_BREAK_EXTRA_HEIGHT : 0,
@@ -95,7 +101,11 @@ export function StripRow({
           className="absolute z-10 flex-row items-center gap-1 rounded-full border px-2.5 py-1.5"
           style={[
             pillStyle,
-            { top: controlsTop, left: CONTROLS_MARGIN, maxWidth: width * TAG_MAX_WIDTH_RATIO },
+            {
+              top: controlsTop,
+              left: CONTROLS_MARGIN,
+              maxWidth: width * TAG_MAX_WIDTH_RATIO,
+            },
           ]}
         >
           <BookmarkIcon
@@ -104,7 +114,11 @@ export function StripRow({
             fill={colors.controlActive}
             strokeWidth={2}
           />
-          <Text className="text-sm font-semibold" style={{ color: colors.text }} numberOfLines={1}>
+          <Text
+            className="text-sm font-semibold"
+            style={{ color: colors.text }}
+            numberOfLines={1}
+          >
             {bookmark.title}
           </Text>
         </Pressable>
@@ -118,7 +132,9 @@ export function StripRow({
           <Pressable
             onPress={onToggleBookmark}
             accessibilityRole="button"
-            accessibilityLabel={bookmark ? "Remove bookmark" : "Add a bookmark here"}
+            accessibilityLabel={
+              bookmark ? "Remove bookmark" : "Add a bookmark here"
+            }
             accessibilityState={{ selected: bookmark !== null }}
             hitSlop={4}
             className="h-9 w-9 items-center justify-center rounded-xl"
@@ -130,7 +146,10 @@ export function StripRow({
               strokeWidth={2}
             />
           </Pressable>
-          <View className="mx-0.5 h-5 w-px" style={{ backgroundColor: colors.border }} />
+          <View
+            className="mx-0.5 h-5 w-px"
+            style={{ backgroundColor: colors.border }}
+          />
           {globalIndex > 0 && (
             <>
               <IconButton
@@ -141,7 +160,10 @@ export function StripRow({
                 iconColor={colors.text}
                 onPress={onMergeUp}
               />
-              <View className="mx-0.5 h-5 w-px" style={{ backgroundColor: colors.border }} />
+              <View
+                className="mx-0.5 h-5 w-px"
+                style={{ backgroundColor: colors.border }}
+              />
             </>
           )}
           <IconButton
@@ -165,7 +187,13 @@ export function StripRow({
         </View>
       )}
 
-      <View style={{ marginLeft: imageLeft, width: imageWidth, height: contentHeight }}>
+      <View
+        style={{
+          marginLeft: imageLeft,
+          width: imageWidth,
+          height: contentHeight,
+        }}
+      >
         {parts.length > 1 ? (
           <StackedStripImages
             parts={parts}

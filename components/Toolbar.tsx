@@ -1,7 +1,13 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  Pressable,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 
-import { colorWithAlpha, useTheme } from "../lib/theme";
+import { colorWithAlpha, useTheme, SCORE_TITLE_FONT } from "../lib/theme";
 
 type ToolbarProps = {
   title?: string;
@@ -64,16 +70,30 @@ export function Toolbar({
           disabled={!onTitlePress}
           onPress={onTitlePress}
           accessibilityRole={onTitlePress ? "button" : undefined}
-          accessibilityLabel={onTitlePress ? titleAccessibilityLabel : undefined}
+          accessibilityLabel={
+            onTitlePress ? titleAccessibilityLabel : undefined
+          }
           style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
         >
           {title !== undefined && (
-            <Text className="text-base font-semibold" style={{ color: colors.text }} numberOfLines={1}>
+            <Text
+              className={floating ? "text-lg" : "text-base font-semibold"}
+              // The floating bar is the reader's, whose title is the score's.
+              style={{
+                color: colors.text,
+                fontFamily: floating ? SCORE_TITLE_FONT : undefined,
+              }}
+              numberOfLines={1}
+            >
               {title}
             </Text>
           )}
           {subtitle !== undefined && (
-            <Text className="text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>
+            <Text
+              className="text-xs"
+              style={{ color: colors.textMuted }}
+              numberOfLines={1}
+            >
               {subtitle}
             </Text>
           )}

@@ -34,4 +34,14 @@ android {
 dependencies {
   // AddScoresService runs a headless JS task.
   implementation "com.facebook.react:react-android"
+
+  // Hands-free page turns (FaceGestures): the front camera and an on-device face model.
+  def camerax = "1.6.2"
+  implementation "androidx.camera:camera-core:$camerax"
+  implementation "androidx.camera:camera-camera2:$camerax"
+  implementation "androidx.camera:camera-lifecycle:$camerax"
+  implementation("com.google.mediapipe:tasks-vision:1.2.3") {
+    // Its on-device chatbot runtime (~20 MB); face tracking doesn't use it.
+    exclude group: "com.google.ai.edge.litertlm"
+  }
 }

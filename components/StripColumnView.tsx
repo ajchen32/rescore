@@ -13,6 +13,7 @@ import {
 import { StripRow } from "./StripRow";
 import type { Bookmark } from "../lib/bookmarks";
 import { StripSeparator } from "./StripSeparator";
+import { useTheme } from "../lib/theme";
 import { STRIP_SEPARATOR_HEIGHT } from "../lib/corrections";
 
 type StripColumnViewProps = {
@@ -54,6 +55,7 @@ export function StripColumnView({
   onSplit,
   onDelete,
 }: StripColumnViewProps) {
+  const { darkPage } = useTheme();
   const resolvedSlotHeight =
     slotHeight > 0 ? slotHeight : columnWidth / DEFAULT_ASPECT_RATIO;
   const frames = useMemo(() => pageFrames(allStrips), [allStrips]);
@@ -63,7 +65,7 @@ export function StripColumnView({
       style={{
         width: columnWidth,
         height: readerHeight,
-        backgroundColor: inverted ? "#000000" : "#FFFFFF",
+        backgroundColor: inverted ? darkPage : "#FFFFFF",
       }}
     >
       {column.strips.map((strip, index) => {
@@ -73,7 +75,9 @@ export function StripColumnView({
         const extraPageBreakSpacing =
           nextStrip !== undefined && !continuesOnSamePage(strip, nextStrip);
         const hideBottomOverlapPx =
-          nextInColumn !== undefined ? overlapPxWithNext(strip, nextInColumn) : 0;
+          nextInColumn !== undefined
+            ? overlapPxWithNext(strip, nextInColumn)
+            : 0;
 
         return (
           <Fragment key={strip.id}>
@@ -112,7 +116,10 @@ export function StripColumnView({
             key={`separator-${strip.id}`}
             pointerEvents="none"
             className="absolute left-0 right-0"
-            style={{ top: (index + 1) * resolvedSlotHeight - STRIP_SEPARATOR_HEIGHT / 2 }}
+            style={{
+              top:
+                (index + 1) * resolvedSlotHeight - STRIP_SEPARATOR_HEIGHT / 2,
+            }}
           >
             <StripSeparator />
           </View>

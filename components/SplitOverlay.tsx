@@ -75,13 +75,22 @@ function largestGapMidpoint(ratios: number[]): number | null {
   return bestMid;
 }
 
-function clampRatioBetweenNeighbors(ratios: number[], index: number, value: number): number {
+function clampRatioBetweenNeighbors(
+  ratios: number[],
+  index: number,
+  value: number,
+): number {
   const minBound = index === 0 ? 0.05 : ratios[index - 1] + MIN_GAP;
-  const maxBound = index === ratios.length - 1 ? 0.95 : ratios[index + 1] - MIN_GAP;
+  const maxBound =
+    index === ratios.length - 1 ? 0.95 : ratios[index + 1] - MIN_GAP;
   return clampSplitRatio(Math.min(maxBound, Math.max(minBound, value)));
 }
 
-function closestCutIndex(ratios: number[], y: number, displayHeight: number): number {
+function closestCutIndex(
+  ratios: number[],
+  y: number,
+  displayHeight: number,
+): number {
   let closest = 0;
   let minDistance = Number.POSITIVE_INFINITY;
 
@@ -102,7 +111,7 @@ export function SplitOverlay({
   onConfirm,
   onCancel,
 }: SplitOverlayProps) {
-  const { colors } = useTheme();
+  const { colors, darkPage } = useTheme();
   const { width: viewportWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const parts = flattenParts(strip);
@@ -113,7 +122,10 @@ export function SplitOverlay({
   const [working, setWorking] = useState(false);
   const [containerHeight, setContainerHeight] = useState(0);
   const [containerWidth, setContainerWidth] = useState(viewportWidth);
-  const [pixelSize, setPixelSize] = useState<{ width: number; height: number } | null>(null);
+  const [pixelSize, setPixelSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
   const ratiosRef = useRef<number[]>([0.5]);
   const selectedIndexRef = useRef(0);
   const dragIndexRef = useRef<number | null>(null);
@@ -163,10 +175,12 @@ export function SplitOverlay({
   const displayHeight = useMemo(() => {
     const sourceWidth = pixelSize?.width ?? strip.width;
     const sourceHeight = pixelSize?.height ?? strip.height;
-    const aspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 4.2;
+    const aspect =
+      sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 4.2;
     const naturalHeight = previewWidth / aspect;
     // The container is everything above the toolbar; keep a margin around the preview.
-    const remainingHeight = containerHeight > PREVIEW_MARGIN ? containerHeight - PREVIEW_MARGIN : 0;
+    const remainingHeight =
+      containerHeight > PREVIEW_MARGIN ? containerHeight - PREVIEW_MARGIN : 0;
     const maxHeight = Math.max(MIN_PREVIEW_HEIGHT, remainingHeight);
     return Math.min(naturalHeight, maxHeight);
   }, [
@@ -184,19 +198,23 @@ export function SplitOverlay({
     setContainerHeight(height);
   }, []);
 
-  const canAddCut = ratios.length < MAX_CUTS && largestGapMidpoint(ratios) !== null;
+  const canAddCut =
+    ratios.length < MAX_CUTS && largestGapMidpoint(ratios) !== null;
   const canDeleteCut = ratios.length > 1;
   const overlapBandHeight = overlapRatio * displayHeight;
   const canDecreaseOverlap = overlapRatio > MIN_SPLIT_OVERLAP_RATIO;
   const canIncreaseOverlap = overlapRatio < MAX_SPLIT_OVERLAP_RATIO;
 
-  const updateRatios = useCallback((nextRatios: number[], nextSelectedIndex: number) => {
-    const sorted = sortRatios(nextRatios);
-    ratiosRef.current = sorted;
-    selectedIndexRef.current = nextSelectedIndex;
-    setRatios(sorted);
-    setSelectedIndex(nextSelectedIndex);
-  }, []);
+  const updateRatios = useCallback(
+    (nextRatios: number[], nextSelectedIndex: number) => {
+      const sorted = sortRatios(nextRatios);
+      ratiosRef.current = sorted;
+      selectedIndexRef.current = nextSelectedIndex;
+      setRatios(sorted);
+      setSelectedIndex(nextSelectedIndex);
+    },
+    [],
+  );
 
   const panResponder = useMemo(
     () =>
@@ -233,7 +251,11 @@ export function SplitOverlay({
 
           const current = ratiosRef.current;
           const y = event.nativeEvent.locationY + dragOffsetRef.current;
-          const nextRatio = clampRatioBetweenNeighbors(current, index, y / displayHeight);
+          const nextRatio = clampRatioBetweenNeighbors(
+            current,
+            index,
+            y / displayHeight,
+          );
           const nextRatios = [...current];
           nextRatios[index] = nextRatio;
           // Clamping keeps the line between its neighbours, so the order holds.
@@ -246,7 +268,7 @@ export function SplitOverlay({
           dragIndexRef.current = null;
         },
       }),
-    [displayHeight, updateRatios]
+    [displayHeight, updateRatios],
   );
 
   const handleAddCut = () => {
@@ -269,11 +291,21 @@ export function SplitOverlay({
   };
 
   const handleDecreaseOverlap = () => {
-    updateOverlapRatio(Math.max(MIN_SPLIT_OVERLAP_RATIO, Math.round(overlapRatio * 100 - 1) / 100));
+    updateOverlapRatio(
+      Math.max(
+        MIN_SPLIT_OVERLAP_RATIO,
+        Math.round(overlapRatio * 100 - 1) / 100,
+      ),
+    );
   };
 
   const handleIncreaseOverlap = () => {
-    updateOverlapRatio(Math.min(MAX_SPLIT_OVERLAP_RATIO, Math.round(overlapRatio * 100 + 1) / 100));
+    updateOverlapRatio(
+      Math.min(
+        MAX_SPLIT_OVERLAP_RATIO,
+        Math.round(overlapRatio * 100 + 1) / 100,
+      ),
+    );
   };
 
   const handleConfirm = async () => {
@@ -288,18 +320,33 @@ export function SplitOverlay({
     }
   };
 
-  const toolbarButton = { variant: "sm" as const, ghost: true, iconColor: colors.text };
+  const toolbarButton = {
+    variant: "sm" as const,
+    ghost: true,
+    iconColor: colors.text,
+  };
 
   return (
-    <View className="absolute inset-0 z-20 overflow-hidden" style={{ backgroundColor: colors.background }}>
+    <View
+      className="absolute inset-0 z-20 overflow-hidden"
+      style={{ backgroundColor: colors.background }}
+    >
       <View
         className="flex-1 justify-center"
-        style={{ paddingVertical: PREVIEW_MARGIN / 2, paddingTop: insets.top + PREVIEW_MARGIN / 2 }}
+        style={{
+          paddingVertical: PREVIEW_MARGIN / 2,
+          paddingTop: insets.top + PREVIEW_MARGIN / 2,
+        }}
         onLayout={handleContainerLayout}
       >
         <View
-          style={{ width: previewWidth, height: displayHeight, alignSelf: "center" }}
-          className={`overflow-hidden rounded-lg ${inverted ? "bg-black" : "bg-white"}`}
+          style={{
+            width: previewWidth,
+            height: displayHeight,
+            alignSelf: "center",
+            backgroundColor: inverted ? darkPage : "#FFFFFF",
+          }}
+          className="overflow-hidden rounded-lg"
           {...panResponder.panHandlers}
         >
           {/* Non-touchable so drag coordinates stay relative to this container
@@ -327,7 +374,10 @@ export function SplitOverlay({
             ratios.map((ratio, index) => {
               const lineY = ratio * displayHeight;
               const bandTop = Math.max(0, lineY - overlapBandHeight / 2);
-              const bandBottom = Math.min(displayHeight, lineY + overlapBandHeight / 2);
+              const bandBottom = Math.min(
+                displayHeight,
+                lineY + overlapBandHeight / 2,
+              );
               const selected = index === selectedIndex;
               return (
                 <View
@@ -337,7 +387,10 @@ export function SplitOverlay({
                   style={{
                     top: bandTop,
                     height: Math.max(0, bandBottom - bandTop),
-                    backgroundColor: colorWithAlpha(colors.text, selected ? 0.45 : 0.3),
+                    backgroundColor: colorWithAlpha(
+                      colors.text,
+                      selected ? 0.45 : 0.3,
+                    ),
                   }}
                 />
               );
@@ -354,20 +407,30 @@ export function SplitOverlay({
                 style={{
                   top: lineY - lineHeight / 2,
                   height: lineHeight,
-                  backgroundColor: colorWithAlpha(colors.text, selected ? 0.75 : 0.45),
+                  backgroundColor: colorWithAlpha(
+                    colors.text,
+                    selected ? 0.75 : 0.45,
+                  ),
                 }}
               />
             );
           })}
         </View>
-
       </View>
 
       <View>
         <Toolbar
           title="Split"
           subtitle="Drag a line to move it"
-          left={<IconButton icon={X} label="Cancel split" onPress={onCancel} disabled={working} {...toolbarButton} />}
+          left={
+            <IconButton
+              icon={X}
+              label="Cancel split"
+              onPress={onCancel}
+              disabled={working}
+              {...toolbarButton}
+            />
+          }
           right={
             <View className="flex-row items-center">
               <IconButton
@@ -384,7 +447,10 @@ export function SplitOverlay({
                 disabled={working || !canDeleteCut}
                 {...toolbarButton}
               />
-              <View className="mx-1 h-6 w-px" style={{ backgroundColor: colors.border }} />
+              <View
+                className="mx-1 h-6 w-px"
+                style={{ backgroundColor: colors.border }}
+              />
               <IconButton
                 icon={Minus}
                 label="Decrease overlap"
@@ -417,7 +483,11 @@ export function SplitOverlay({
                 {working ? (
                   <ActivityIndicator color={colors.controlActiveText} />
                 ) : (
-                  <Scissors size={20} color={colors.controlActiveText} strokeWidth={2} />
+                  <Scissors
+                    size={20}
+                    color={colors.controlActiveText}
+                    strokeWidth={2}
+                  />
                 )}
               </Pressable>
             </View>

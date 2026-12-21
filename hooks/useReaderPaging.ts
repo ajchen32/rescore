@@ -63,7 +63,8 @@ export function useReaderPaging({
   setChromeVisible,
   bumpBar,
 }: ReaderPagingOptions) {
-  const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
+  const { width: viewportWidth, height: viewportHeight } =
+    useWindowDimensions();
   const isLandscape = viewportWidth > viewportHeight;
   const [readerHeight, setReaderHeight] = useState(0);
   const [columnIndex, setColumnIndex] = useState(0);
@@ -74,12 +75,17 @@ export function useReaderPaging({
     breaksKey: "",
   });
 
-  const activeVisibleCount = isLandscape ? landscapeVisibleCount : portraitVisibleCount;
+  const activeVisibleCount = isLandscape
+    ? landscapeVisibleCount
+    : portraitVisibleCount;
 
-  const breaks = useMemo(() => bookmarkBreaks(strips, bookmarks), [bookmarks, strips]);
+  const breaks = useMemo(
+    () => bookmarkBreaks(strips, bookmarks),
+    [bookmarks, strips],
+  );
   const columns = useMemo(
     () => chunkStrips(strips, activeVisibleCount, breaks),
-    [activeVisibleCount, breaks, strips]
+    [activeVisibleCount, breaks, strips],
   );
   const clampedColumnIndex =
     columns.length > 0 ? Math.min(columnIndex, columns.length - 1) : 0;
@@ -115,7 +121,9 @@ export function useReaderPaging({
   columnCountRef.current = columns.length;
 
   const goToNextColumn = useCallback(() => {
-    setColumnIndex((current) => Math.min(current + 1, Math.max(columnCountRef.current - 1, 0)));
+    setColumnIndex((current) =>
+      Math.min(current + 1, Math.max(columnCountRef.current - 1, 0)),
+    );
   }, []);
 
   const goToPreviousColumn = useCallback(() => {
@@ -133,7 +141,7 @@ export function useReaderPaging({
       }
       goToNextColumn();
     },
-    [bumpBar, goToNextColumn, goToPreviousColumn, viewportWidth]
+    [bumpBar, goToNextColumn, goToPreviousColumn, viewportWidth],
   );
 
   const goToPreviousColumnRef = useRef(goToPreviousColumn);
@@ -174,7 +182,7 @@ export function useReaderPaging({
           goToPreviousColumnRef.current();
         }
       },
-    })
+    }),
   ).current;
 
   // When the columns are re-formed by a rotation or by adding or removing a bookmark,
@@ -187,7 +195,10 @@ export function useReaderPaging({
     const breaksChanged = previous.breaksKey !== breaksKey;
 
     let shownColumn = Math.min(columnIndex, Math.max(columns.length - 1, 0));
-    if (strips.length > 0 && ((sizeChanged && previous.width > 0) || breaksChanged)) {
+    if (
+      strips.length > 0 &&
+      ((sizeChanged && previous.width > 0) || breaksChanged)
+    ) {
       shownColumn = columnContainingStrip(columns, previous.firstStripIndex);
       setColumnIndex(shownColumn);
     }
@@ -198,7 +209,14 @@ export function useReaderPaging({
       firstStripIndex: columns[shownColumn]?.startIndex ?? 0,
       breaksKey,
     };
-  }, [breaksKey, columnIndex, columns, strips.length, viewportHeight, viewportWidth]);
+  }, [
+    breaksKey,
+    columnIndex,
+    columns,
+    strips.length,
+    viewportHeight,
+    viewportWidth,
+  ]);
 
   // Keep the column in range. This runs right after the rotation effect above,
   // in the same commit, so it must clamp the index that effect just set rather
@@ -206,7 +224,7 @@ export function useReaderPaging({
   // clamps the old landscape index to the last page.
   useEffect(() => {
     setColumnIndex((current) =>
-      columns.length === 0 ? 0 : Math.min(current, columns.length - 1)
+      columns.length === 0 ? 0 : Math.min(current, columns.length - 1),
     );
   }, [columnIndex, columns.length]);
 
@@ -237,14 +255,21 @@ export function useReaderPaging({
       setLandscapeVisibleCount,
       setPortraitVisibleCount,
       strips,
-    ]
+    ],
   );
-  const decreaseVisibleCount = useCallback(() => changeVisibleCount(-1), [changeVisibleCount]);
-  const increaseVisibleCount = useCallback(() => changeVisibleCount(1), [changeVisibleCount]);
+  const decreaseVisibleCount = useCallback(
+    () => changeVisibleCount(-1),
+    [changeVisibleCount],
+  );
+  const increaseVisibleCount = useCallback(
+    () => changeVisibleCount(1),
+    [changeVisibleCount],
+  );
 
   const jumpToStrip = useCallback(
-    (stripIndex: number) => setColumnIndex(columnContainingStrip(columns, stripIndex)),
-    [columns]
+    (stripIndex: number) =>
+      setColumnIndex(columnContainingStrip(columns, stripIndex)),
+    [columns],
   );
 
   return {
@@ -257,6 +282,8 @@ export function useReaderPaging({
     jumpToStrip,
     handleReaderLayout,
     handleReaderPress,
+    goToNextColumn,
+    goToPreviousColumn,
     panHandlers: readerPanResponder.panHandlers,
     decreaseVisibleCount,
     increaseVisibleCount,

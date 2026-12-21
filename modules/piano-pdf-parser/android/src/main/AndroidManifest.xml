@@ -1,7 +1,11 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <!-- Hands-free page turns (FaceGestures); asked for only when they're switched on. -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera.front" android:required="false" />
   <application>
     <!-- Moose's "Add to Rescore" without opening the app; see AddScoresService. -->
     <service
@@ -18,5 +22,14 @@
       android:name="expo.modules.pianopdfparser.LibraryProvider"
       android:authorities="com.pianopdfparser.app.library"
       android:exported="true" />
+    <!-- MediaPipe (FaceGestures) queues usage stats for upload to Google. Without this
+         upload backend registered they're never sent. -->
+    <service
+      android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+      android:exported="false">
+      <meta-data
+        android:name="backend:com.google.android.datatransport.cct.CctBackendFactory"
+        tools:node="remove" />
+    </service>
   </application>
 </manifest>

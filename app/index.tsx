@@ -22,12 +22,12 @@ import {
 import { bookmarkStartIndices, type Bookmark } from "../lib/bookmarks";
 import { useTheme } from "../lib/theme";
 import { LIBRARY_CHANGED } from "../lib/backgroundAdd";
-import { addShareListener, takeSharedFiles } from "piano-pdf-parser-core";
+import { addLibraryChangedListener, addShareListener, takeSharedFiles } from "piano-pdf-parser-core";
 
 const NO_BOOKMARKS: Bookmark[] = [];
 
 export default function HomeScreen() {
-  const { darkMode, colors } = useTheme();
+  const { darkMode, colors, darkPage } = useTheme();
   const [phase, setPhase] = useState<AppPhase>("idle");
   const [strips, setStrips] = useState<ReaderStrip[]>([]);
   const [garbage, setGarbage] = useState<ReaderStrip[]>([]);
@@ -152,12 +152,15 @@ export default function HomeScreen() {
     setColumnIndex(0);
   }, [resetReader, setColumnIndex, startNewScore]);
 
-  // Scores Moose added in the background while the library is open.
+  // Scores Moose added, or library changes it made, while the library is open.
   useEffect(() => {
-    const subscription = DeviceEventEmitter.addListener(LIBRARY_CHANGED, () =>
-      setLibraryVersion((version) => version + 1)
-    );
-    return () => subscription.remove();
+    const reload = () => setLibraryVersion((version) => version + 1);
+    const added = DeviceEventEmitter.addListener(LIBRARY_CHANGED, reload);
+    const changed = addLibraryChangedListener(reload);
+    return () => {
+      added.remove();
+      changed.remove();
+    };
   }, []);
 
   // PDFs Moose sent straight to the library: show them and say what happened.
@@ -318,7 +321,7 @@ export default function HomeScreen() {
     <View
       className="flex-1"
       style={{
-        backgroundColor: showReader ? (darkMode ? "#000000" : "#FFFFFF") : colors.background,
+        backgroundColor: showReader ? (darkMode ? darkPage : "#FFFFFF") : colors.background,
       }}
     >
       <SafeAreaView

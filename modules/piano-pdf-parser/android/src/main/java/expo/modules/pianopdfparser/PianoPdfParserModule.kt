@@ -10,7 +10,10 @@ import android.os.ParcelFileDescriptor
 import android.util.DisplayMetrics
 import android.os.Bundle
 import androidx.core.os.bundleOf
+import expo.modules.interfaces.permissions.PermissionsStatus
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
+import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
@@ -34,7 +37,10 @@ private data class StripRange(val x0: Int, val y0: Int, val x1: Int, val y1: Int
 private class GrayImage(val gray: ByteArray, val width: Int, val height: Int)
 
 // A page raster at slicing resolution, its strip ranges in that raster's pixels,
-// and (for PDFs) each strip re-rendered at master resolution.
+// and (for PDFs) each strip cut from the page's master render.
+// A PDF page rendered once at master size, plus a copy shrunk to slicing resolution.
+private class RenderedPage(val gray: ByteArray, val width: Int, val height: Int, val master: GrayImage)
+
 private class PageRaster(
   val gray: ByteArray,
   val width: Int,
@@ -43,9 +49,8 @@ private class PageRaster(
   val masters: List<GrayImage>?,
 )
 
-// One PdfRenderer per import worker thread, for rendering master strips. A
-// renderer can only have one page open at a time, so workers can't share the
-// main loop's; Android serializes the underlying pdfium calls across renderers.
+// One PdfRenderer per import worker thread. A renderer can only have one page
+// open at a time, so workers can't share one.
 private class WorkerRenderers(private val file: File) : AutoCloseable {
   private val opened = ConcurrentLinkedQueue<Pair<ParcelFileDescriptor, PdfRenderer>>()
   private val perThread = ThreadLocal<PdfRenderer>()
@@ -79,12 +84,13 @@ private const val INK_THRESHOLD = 240
 private const val PREVIEW_MAX_SIDE_PX = 280
 private const val PREVIEW_ZOOM_MAX_SIDE_PX = 1400
 
-// Strip images are stored at up to MASTER_SCALE x the slicing resolution (capped
-// at MAX_MASTER_DPI) so the reader can shrink them to its exact slot size instead
-// of enlarging them. Strip metadata stays in slicing-raster pixels.
-private const val MASTER_SCALE = 2f
+// Each PDF page is rendered once, at least as wide as the screen's long side (capped
+// at MAX_MASTER_DPI), and strips are cut from that render, so the reader shrinks
+// them to its exact slot size instead of enlarging them. The slicer works on a
+// copy shrunk to slicing resolution; strip metadata stays in its pixels.
 private const val MAX_MASTER_DPI = 500f
-private const val MASTER_PNG_LEVEL = 6
+// Light compression: level 6 took several times longer for files ~10% smaller.
+private const val MASTER_PNG_LEVEL = 1
 private const val DISPLAY_PNG_LEVEL = 1
 private const val DISPLAY_CACHE_MAX_FILES = 2000
 private const val DISPLAY_CACHE_PRUNED_FILES = 1500
@@ -99,11 +105,82 @@ class PianoPdfParserModule : Module() {
   // once; later shares arrive through OnNewIntent (MainActivity is singleTask).
   private var pendingShare: Intent? = null
   private var launchIntentChecked = false
+  // Hands-free page turns while the reader is open; see FaceGestures.
+  private var faceGestures: FaceGestures? = null
+  private val winkTuning = WinkTuning()
 
   override fun definition() = ModuleDefinition {
     Name("PianoPdfParser")
 
-    Events("onProgress", "onShare")
+    Events("onProgress", "onShare", "onLibraryChanged", "onFaceGesture", "onFaceStatus", "onFaceLevels")
+
+    // Moose changed the library (LibraryProvider): an open library reloads.
+    OnCreate {
+      LibraryProvider.onLibraryChanged = { sendEvent("onLibraryChanged", Bundle.EMPTY) }
+    }
+
+    OnDestroy {
+      LibraryProvider.onLibraryChanged = null
+      faceGestures?.stop()
+      faceGestures = null
+    }
+
+    // Resolves false when camera access is refused.
+    AsyncFunction("startFaceGestures") { mode: String, promise: Promise ->
+      val permissions = appContext.permissions
+      if (permissions == null) {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+      permissions.askForPermissions({ results ->
+        val granted = results[android.Manifest.permission.CAMERA]?.status == PermissionsStatus.GRANTED
+        val activity = appContext.currentActivity
+        if (!granted || activity == null) {
+          promise.resolve(false)
+          return@askForPermissions
+        }
+        activity.runOnUiThread {
+          faceGestures?.stop()
+          faceGestures = FaceGestures(
+            activity,
+            mode,
+            winkTuning,
+            onTurn = { sendEvent("onFaceGesture", bundleOf("action" to it)) },
+            onFace = { sendEvent("onFaceStatus", bundleOf("face" to it)) },
+            onLevels = { levels ->
+              sendEvent("onFaceLevels", bundleOf(*levels.map { (k, v) -> k to v.toDouble() }.toTypedArray()))
+            },
+          ).also { it.start() }
+          promise.resolve(true)
+        }
+      }, android.Manifest.permission.CAMERA)
+    }
+
+    // For each eye, depth: how far it closes for a wink (0-1); holdMs: how long it stays closed.
+    AsyncFunction("tuneFaceGestures") { rightDepth: Double, rightHoldMs: Int, leftDepth: Double, leftHoldMs: Int ->
+      winkTuning.depthRight = rightDepth.toFloat().coerceIn(0.1f, 0.8f)
+      winkTuning.holdRightMs = rightHoldMs.toLong().coerceIn(0L, 1000L)
+      winkTuning.depthLeft = leftDepth.toFloat().coerceIn(0.1f, 0.8f)
+      winkTuning.holdLeftMs = leftHoldMs.toLong().coerceIn(0L, 1000L)
+    }
+
+    // Mouth to the side and cheek puff: amount is the face model's 0-1 score to reach.
+    AsyncFunction("tuneFaceExpressions") { mouthAmount: Double, mouthHoldMs: Int, puffAmount: Double, puffHoldMs: Int ->
+      winkTuning.mouthAmount = mouthAmount.toFloat().coerceIn(0.05f, 1f)
+      winkTuning.mouthHoldMs = mouthHoldMs.toLong().coerceIn(0L, 1000L)
+      winkTuning.puffAmount = puffAmount.toFloat().coerceIn(0.05f, 1f)
+      winkTuning.puffHoldMs = puffHoldMs.toLong().coerceIn(0L, 1000L)
+    }
+
+    // While on, onFaceLevels reports each eye's openness a few times a second.
+    AsyncFunction("watchFaceLevels") { on: Boolean ->
+      winkTuning.watchLevels = on
+    }
+
+    AsyncFunction("stopFaceGestures") {
+      faceGestures?.stop()
+      faceGestures = null
+    }.runOnQueue(Queues.MAIN)
 
     OnNewIntent { intent ->
       if (isShare(intent)) {
@@ -144,6 +221,12 @@ class PianoPdfParserModule : Module() {
     View(MusicInvertView::class) {
       Prop("inverted") { view: MusicInvertView, inverted: Boolean ->
         view.setInverted(inverted)
+      }
+      Prop("inkLevel") { view: MusicInvertView, level: Double ->
+        view.setInkLevel(level.toFloat())
+      }
+      Prop("paper") { view: MusicInvertView, paper: String ->
+        view.setPaper(paper)
       }
     }
   }
@@ -219,61 +302,22 @@ class PianoPdfParserModule : Module() {
           throw coded("IO_ERROR", "Unable to create output directory.")
         }
 
-        // Each in-flight page holds its raster plus its master strips, so keep this low.
+        // Pages are rendered, sliced and written in parallel, each worker with its
+        // own renderer. Each in-flight page holds its full-size render, so keep this low.
         val maxInflight = min(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        val semaphore = Semaphore(maxInflight)
         val executor = Executors.newFixedThreadPool(maxInflight)
         val pageFutures = mutableListOf<Future<Map<String, List<Map<String, Any>>>>>()
         val workerRenderers = WorkerRenderers(File(filePath))
+        val longSide = screenLongSide()
 
         try {
           for (pageIndex in selectedPages) {
-            semaphore.acquire()
-            val gray: ByteArray
-            val width: Int
-            val height: Int
-            val pageScaleX: Float
-            val pageScaleY: Float
-            val masterScale: Float
-            try {
-              pdfRenderer.openPage(pageIndex).use { page ->
-                val dpi = resolveDpi(page.width, options)
-                val scale = dpi / 72f
-                width = max((page.width * scale).roundToInt(), 1)
-                height = max((page.height * scale).roundToInt(), 1)
-                // The page is stretched to the rounded bitmap size, so these are
-                // the slicing raster's true points-to-pixels scales.
-                pageScaleX = width.toFloat() / page.width
-                pageScaleY = height.toFloat() / page.height
-                masterScale = resolveMasterScale(dpi)
-
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                try {
-                  bitmap.eraseColor(Color.WHITE)
-                  page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-                  gray = bitmapToGrayscale(bitmap, width, height)
-                } finally {
-                  bitmap.recycle()
-                }
-              }
-            } catch (error: Exception) {
-              semaphore.release()
-              throw error
-            }
-
             pageFutures.add(
               executor.submit<Map<String, List<Map<String, Any>>>> {
-                try {
-                  val ranges = sliceRanges(pageIndex, gray, width, height)
-                  val masters = workerRenderers.forCurrentThread().openPage(pageIndex).use { page ->
-                    ranges.map { range ->
-                      renderMasterStrip(page, range, pageScaleX, pageScaleY, masterScale)
-                    }
-                  }
-                  writePageStrips(pageIndex, PageRaster(gray, width, height, ranges, masters), outputDir)
-                } finally {
-                  semaphore.release()
-                }
+                val page = renderPageOnce(workerRenderers.forCurrentThread(), pageIndex, options, longSide)
+                val ranges = sliceRanges(pageIndex, page.gray, page.width, page.height)
+                val masters = ranges.map { cropFromMaster(page, it) }
+                writePageStrips(pageIndex, PageRaster(page.gray, page.width, page.height, ranges, masters), outputDir)
               },
             )
           }
@@ -645,8 +689,66 @@ class PianoPdfParserModule : Module() {
     return min(max(computed, 150f), 250f)
   }
 
-  private fun resolveMasterScale(sliceDpi: Float): Float {
-    return min(MASTER_SCALE, MAX_MASTER_DPI / sliceDpi).coerceAtLeast(1f)
+  private fun screenLongSide(): Int {
+    val metrics = appContext.reactContext?.resources?.displayMetrics ?: return 2400
+    return max(max(metrics.widthPixels, metrics.heightPixels), 1)
+  }
+
+  // Renders a page once at master size (at least the slicing resolution, and wide
+  // enough to fill the screen's long side) and shrinks a copy to slicing resolution.
+  private fun renderPageOnce(
+    renderer: PdfRenderer,
+    pageIndex: Int,
+    options: Map<String, Any?>?,
+    longSide: Int,
+  ): RenderedPage = renderer.openPage(pageIndex).use { page ->
+    val dpi = resolveDpi(page.width, options)
+    val width = max((page.width * dpi / 72f).roundToInt(), 1)
+    val height = max((page.height * dpi / 72f).roundToInt(), 1)
+    val masterScale = max(dpi / 72f, min(longSide.toFloat() / page.width, MAX_MASTER_DPI / 72f))
+    val masterWidth = max((page.width * masterScale).roundToInt(), width)
+    val masterHeight = max((page.height * masterScale).roundToInt(), height)
+
+    val bitmap = Bitmap.createBitmap(masterWidth, masterHeight, Bitmap.Config.ARGB_8888)
+    val master = try {
+      bitmap.eraseColor(Color.WHITE)
+      val transform = Matrix().apply {
+        setScale(masterWidth.toFloat() / page.width, masterHeight.toFloat() / page.height)
+      }
+      page.render(bitmap, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+      GrayImage(bitmapToGrayscale(bitmap, masterWidth, masterHeight), masterWidth, masterHeight)
+    } finally {
+      bitmap.recycle()
+    }
+
+    val gray = if (masterWidth == width && masterHeight == height) {
+      master.gray
+    } else {
+      ByteArray(width * height).also {
+        if (!RasterNative.areaResample(master.gray, masterWidth, masterHeight, it, width, height)) {
+          throw coded("IO_ERROR", "Failed to shrink page $pageIndex for slicing.")
+        }
+      }
+    }
+    RenderedPage(gray, width, height, master)
+  }
+
+  // A strip's pixels from the master render; `range` is in slicing-raster pixels.
+  private fun cropFromMaster(page: RenderedPage, range: StripRange): GrayImage {
+    val master = page.master
+    val fx = master.width.toFloat() / page.width
+    val fy = master.height.toFloat() / page.height
+    val x0 = (range.x0 * fx).roundToInt().coerceIn(0, master.width - 1)
+    val y0 = (range.y0 * fy).roundToInt().coerceIn(0, master.height - 1)
+    val x1 = (range.x1 * fx).roundToInt().coerceIn(x0 + 1, master.width)
+    val y1 = (range.y1 * fy).roundToInt().coerceIn(y0 + 1, master.height)
+    val cropWidth = x1 - x0
+    val cropHeight = y1 - y0
+    val cropped = ByteArray(cropWidth * cropHeight)
+    for (y in 0 until cropHeight) {
+      System.arraycopy(master.gray, (y0 + y) * master.width + x0, cropped, y * cropWidth, cropWidth)
+    }
+    return GrayImage(cropped, cropWidth, cropHeight)
   }
 
   private fun sliceRanges(pageIndex: Int, gray: ByteArray, width: Int, height: Int): List<StripRange> {
@@ -666,31 +768,6 @@ class PianoPdfParserModule : Module() {
       }
     }
     return keptRanges
-  }
-
-  // Renders one strip straight from the PDF at `masterScale` x the slicing
-  // raster, which maps page points to pixels at (pageScaleX, pageScaleY).
-  private fun renderMasterStrip(
-    page: PdfRenderer.Page,
-    range: StripRange,
-    pageScaleX: Float,
-    pageScaleY: Float,
-    masterScale: Float,
-  ): GrayImage {
-    val masterWidth = max(((range.x1 - range.x0) * masterScale).roundToInt(), 1)
-    val masterHeight = max(((range.y1 - range.y0) * masterScale).roundToInt(), 1)
-    val bitmap = Bitmap.createBitmap(masterWidth, masterHeight, Bitmap.Config.ARGB_8888)
-    try {
-      bitmap.eraseColor(Color.WHITE)
-      val transform = Matrix().apply {
-        setScale(pageScaleX * masterScale, pageScaleY * masterScale)
-        postTranslate(-range.x0 * masterScale, -range.y0 * masterScale)
-      }
-      page.render(bitmap, null, transform, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
-      return GrayImage(bitmapToGrayscale(bitmap, masterWidth, masterHeight), masterWidth, masterHeight)
-    } finally {
-      bitmap.recycle()
-    }
   }
 
   // Strip metadata (width/height/x0/y0) is always in slicing-raster pixels; the

@@ -4,12 +4,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ChevronLeft,
   Ellipsis,
+  Eye,
   ListMusic,
   Minus,
-  Moon,
   Pencil,
   Plus,
-  Sun,
+  SunDim,
   Trash2,
 } from "lucide-react-native";
 
@@ -44,6 +44,11 @@ type ReaderBarProps = {
   onOpenGarbage: () => void;
   onRename: () => void;
   onOpenBookmarks: () => void;
+  // Light/dark, dark style and brightness.
+  onOpenDisplay: () => void;
+  // Hands-free page turns; the label says which mode is on. Absent where unsupported.
+  faceTurnLabel?: string;
+  onOpenFaceTurns?: () => void;
   // Any press on the bar, so the parent can postpone auto-hide.
   onInteraction: () => void;
   onMenuOpenChange: (open: boolean) => void;
@@ -72,10 +77,13 @@ export function ReaderBar({
   onOpenGarbage,
   onRename,
   onOpenBookmarks,
+  onOpenDisplay,
+  faceTurnLabel,
+  onOpenFaceTurns,
   onInteraction,
   onMenuOpenChange,
 }: ReaderBarProps) {
-  const { darkMode, toggleDarkMode, colors } = useTheme();
+  const { darkMode, colors } = useTheme();
   const insets = useSafeAreaInsets();
   const [menuOpen, setMenuOpen] = useState(false);
   // The reader already keeps clear of the side insets (camera cutout in
@@ -101,18 +109,27 @@ export function ReaderBar({
           backgroundColor: colorWithAlpha(colors.text, 0.12),
         }}
       >
-        <Ellipsis size={18} color={colorWithAlpha(colors.text, 0.55)} strokeWidth={2} />
+        <Ellipsis
+          size={18}
+          color={colorWithAlpha(colors.text, 0.55)}
+          strokeWidth={2}
+        />
       </Pressable>
     );
   }
 
-  const button = { iconColor: colors.text, variant: "sm" as const, ghost: true };
+  const button = {
+    iconColor: colors.text,
+    variant: "sm" as const,
+    ghost: true,
+  };
   const subtitle =
     saveStatus === "saving"
       ? "Saving…"
       : editing
         ? "Editing"
-        : (currentBookmarkTitle ?? (saveStatus === "saved" ? "Saved" : undefined));
+        : (currentBookmarkTitle ??
+          (saveStatus === "saved" ? "Saved" : undefined));
 
   return (
     <>
@@ -127,7 +144,14 @@ export function ReaderBar({
           subtitle={subtitle}
           onTitlePress={onRename}
           titleAccessibilityLabel="Rename score"
-          left={<IconButton icon={ChevronLeft} label="Back to library" onPress={onBack} {...button} />}
+          left={
+            <IconButton
+              icon={ChevronLeft}
+              label="Back to library"
+              onPress={onBack}
+              {...button}
+            />
+          }
           right={
             <View className="flex-row items-center">
               <IconButton
@@ -137,7 +161,10 @@ export function ReaderBar({
                 disabled={!canDecrease}
                 {...button}
               />
-              <Text className="min-w-5 text-center text-sm font-semibold" style={{ color: colors.text }}>
+              <Text
+                className="min-w-5 text-center text-sm font-semibold"
+                style={{ color: colors.text }}
+              >
                 {visibleCount}
               </Text>
               <IconButton
@@ -156,14 +183,27 @@ export function ReaderBar({
                   className="mx-1 h-8 items-center justify-center rounded-full px-3"
                   style={{ backgroundColor: colors.controlActive }}
                 >
-                  <Text className="text-sm font-semibold" style={{ color: colors.controlActiveText }}>
+                  <Text
+                    className="text-sm font-semibold"
+                    style={{ color: colors.controlActiveText }}
+                  >
                     Done
                   </Text>
                 </Pressable>
               ) : (
-                <IconButton icon={Pencil} label="Correct systems" onPress={onToggleEdit} {...button} />
+                <IconButton
+                  icon={Pencil}
+                  label="Correct systems"
+                  onPress={onToggleEdit}
+                  {...button}
+                />
               )}
-              <IconButton icon={Ellipsis} label="More" onPress={() => setMenu(true)} {...button} />
+              <IconButton
+                icon={Ellipsis}
+                label="More"
+                onPress={() => setMenu(true)}
+                {...button}
+              />
             </View>
           }
         />
@@ -175,20 +215,35 @@ export function ReaderBar({
           onClose={() => setMenu(false)}
           items={[
             {
-              label: bookmarkCount > 0 ? `Bookmarks (${bookmarkCount})` : "Bookmarks",
+              label:
+                bookmarkCount > 0
+                  ? `Bookmarks (${bookmarkCount})`
+                  : "Bookmarks",
               icon: ListMusic,
               onPress: onOpenBookmarks,
             },
             {
-              label: garbageCount > 0 ? `Removed systems (${garbageCount})` : "Removed systems",
+              label:
+                garbageCount > 0
+                  ? `Removed systems (${garbageCount})`
+                  : "Removed systems",
               icon: Trash2,
               onPress: onOpenGarbage,
             },
             {
-              label: darkMode ? "Light mode" : "Dark mode",
-              icon: darkMode ? Sun : Moon,
-              onPress: toggleDarkMode,
+              label: "Display",
+              icon: SunDim,
+              onPress: onOpenDisplay,
             },
+            ...(onOpenFaceTurns
+              ? [
+                  {
+                    label: `Hands-free: ${faceTurnLabel ?? "Off"}`,
+                    icon: Eye,
+                    onPress: onOpenFaceTurns,
+                  },
+                ]
+              : []),
           ]}
         />
       )}

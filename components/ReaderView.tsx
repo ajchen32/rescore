@@ -1,4 +1,9 @@
+import { useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
+import { EyeOff } from "lucide-react-native";
+
+import { DisplaySheet } from "./DisplaySheet";
+import { FaceTurnsSheet } from "./FaceTurnsSheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GarbageOverlay } from "./GarbageOverlay";
@@ -12,8 +17,22 @@ import type { useReaderPaging } from "../hooks/useReaderPaging";
 import type { SaveStatus } from "../hooks/useScorePersistence";
 import type { useBookmarks } from "../hooks/useBookmarks";
 import type { useStripEditing } from "../hooks/useStripEditing";
-import { MAX_VISIBLE_COUNT, MIN_VISIBLE_COUNT, type ReaderStrip } from "../lib/corrections";
-import { useTheme } from "../lib/theme";
+import { useFaceTurns } from "../hooks/useFaceTurns";
+import type { FaceTurnSetting } from "../lib/faceTurns";
+import {
+  MAX_VISIBLE_COUNT,
+  MIN_VISIBLE_COUNT,
+  type ReaderStrip,
+} from "../lib/corrections";
+import { colorWithAlpha, useTheme } from "../lib/theme";
+
+const FACE_TURN_LABELS: Record<FaceTurnSetting, string> = {
+  off: "Off",
+  wink: "Wink",
+  gaze: "Look back up",
+  mouth: "Mouth to the side",
+  puff: "Cheek puff",
+};
 
 // Space between the reader bar and the edit controls of the system under it.
 const EDIT_CONTROLS_GAP = 8;
@@ -53,14 +72,30 @@ export function ReaderView({
   onRename,
   onClose,
 }: ReaderViewProps) {
-  const { darkMode } = useTheme();
+  const { darkMode, colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: viewportWidth } = useWindowDimensions();
   const { activeVisibleCount } = paging;
+  const [faceTurnPicker, setFaceTurnPicker] = useState(false);
+  const [displaySheet, setDisplaySheet] = useState(false);
+  const faceTurns = useFaceTurns({
+    enabled: !overlayOpen && !edit.editing && !faceTurnPicker && !displaySheet,
+    onNext: paging.goToNextColumn,
+    onPrevious: paging.goToPreviousColumn,
+  });
 
   return (
-    <View className="relative flex-1" onLayout={paging.handleReaderLayout} {...paging.panHandlers}>
-      <Pressable style={{ flex: 1 }} disabled={overlayOpen} onPress={paging.handleReaderPress}>
+    <View
+      className="relative flex-1"
+      onLayout={paging.handleReaderLayout}
+      // Reader swipes stay off while the hands-free sheet is open, so it can scroll.
+      {...(faceTurnPicker || displaySheet ? {} : paging.panHandlers)}
+    >
+      <Pressable
+        style={{ flex: 1 }}
+        disabled={overlayOpen}
+        onPress={paging.handleReaderPress}
+      >
         <View style={{ flex: 1, position: "relative" }}>
           {paging.preloadedColumns.map(({ column, isActive }) => (
             <View
@@ -84,7 +119,9 @@ export function ReaderView({
                 allStrips={strips}
                 editing={edit.editing && isActive}
                 firstControlsTop={
-                  bar.chromeVisible ? insets.top + READER_BAR_BOTTOM + EDIT_CONTROLS_GAP : undefined
+                  bar.chromeVisible
+                    ? insets.top + READER_BAR_BOTTOM + EDIT_CONTROLS_GAP
+                    : undefined
                 }
                 splitAvailable={edit.splitAvailable}
                 inverted={darkMode}
@@ -120,10 +157,45 @@ export function ReaderView({
           onOpenGarbage={() => edit.setShowGarbage(true)}
           onRename={onStartRename}
           onOpenBookmarks={() => bookmarks.setListOpen(true)}
+          onOpenDisplay={() => setDisplaySheet(true)}
+          faceTurnLabel={FACE_TURN_LABELS[faceTurns.settings.mode]}
+          onOpenFaceTurns={
+            faceTurns.available ? () => setFaceTurnPicker(true) : undefined
+          }
           onInteraction={bar.bumpBar}
           onMenuOpenChange={bar.setBarMenuOpen}
         />
       )}
+
+      {/* The camera has lost the reader's face, so hands-free turns are paused. */}
+      {faceTurns.settings.mode !== "off" &&
+        faceTurns.faceSeen === false &&
+        !overlayOpen && (
+          <View
+            pointerEvents="none"
+            className="absolute h-7 w-11 items-center justify-center rounded-full"
+            style={{
+              top: 8,
+              left: 8,
+              backgroundColor: colorWithAlpha(colors.text, 0.12),
+            }}
+          >
+            <EyeOff
+              size={16}
+              color={colorWithAlpha(colors.text, 0.55)}
+              strokeWidth={2}
+            />
+          </View>
+        )}
+
+      {faceTurnPicker && (
+        <FaceTurnsSheet
+          faceTurns={faceTurns}
+          onClose={() => setFaceTurnPicker(false)}
+        />
+      )}
+
+      {displaySheet && <DisplaySheet onClose={() => setDisplaySheet(false)} />}
 
       {edit.splitTarget && (
         <SplitOverlay

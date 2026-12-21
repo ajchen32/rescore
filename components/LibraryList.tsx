@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { BackHandler, FlatList, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -18,6 +24,7 @@ import {
 import { ActionSheet, type ActionSheetItem } from "./ActionSheet";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FolderPickerOverlay } from "./FolderPickerOverlay";
+import { MusicImage } from "./MusicImage";
 import { SaveNameOverlay } from "./SaveNameOverlay";
 import { errorFromUnknown } from "../lib/errors";
 import {
@@ -43,9 +50,10 @@ import {
   splitScore,
   type Library,
   type SavedScore,
+  type SavedStrip,
 } from "../lib/library";
 import type { Bookmark } from "../lib/bookmarks";
-import { useTheme } from "../lib/theme";
+import { SCORE_TITLE_FONT, useTheme } from "../lib/theme";
 
 const LONG_PRESS_DELAY_MS = 250;
 
@@ -67,9 +75,15 @@ type LibraryListProps = {
 type Row =
   | { kind: "folder"; folder: Folder; location?: string }
   | { kind: "score"; score: SavedScore; location?: string }
-  | { kind: "bookmark"; score: SavedScore; bookmark: Bookmark; location?: string };
+  | {
+      kind: "bookmark";
+      score: SavedScore;
+      bookmark: Bookmark;
+      location?: string;
+    };
 
-type Target = { kind: "folder"; folder: Folder } | { kind: "score"; score: SavedScore };
+type Target =
+  { kind: "folder"; folder: Folder } | { kind: "score"; score: SavedScore };
 
 function targetName(target: Target): string {
   return target.kind === "folder" ? target.folder.name : target.score.title;
@@ -96,7 +110,10 @@ export function LibraryList({
   // Scores ticked for deleting together; null when not selecting.
   const [selected, setSelected] = useState<Set<string> | null>(null);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
-  const [splitTarget, setSplitTarget] = useState<{ score: SavedScore; pieces: number } | null>(null);
+  const [splitTarget, setSplitTarget] = useState<{
+    score: SavedScore;
+    pieces: number;
+  } | null>(null);
   // Books whose bookmark list is shown.
   const [expandedBooks, setExpandedBooks] = useState<Set<string>>(new Set());
 
@@ -123,7 +140,10 @@ export function LibraryList({
   const scores = useMemo(() => library?.scores ?? [], [library]);
   const openFolderId = openPath.at(-1) ?? null;
   // The open folder's real path (it may have been moved or deleted meanwhile).
-  const currentPath = useMemo(() => folderPath(folders, openFolderId), [folders, openFolderId]);
+  const currentPath = useMemo(
+    () => folderPath(folders, openFolderId),
+    [folders, openFolderId],
+  );
   const currentFolder = currentPath.at(-1) ?? null;
   const currentFolderId = currentFolder?.id ?? null;
 
@@ -140,9 +160,11 @@ export function LibraryList({
   const locationOf = useCallback(
     (folderId: string | null | undefined) => {
       const path = folderPath(folders, resolveParentId(folders, folderId));
-      return path.length > 0 ? path.map((folder) => folder.name).join(" › ") : "Library";
+      return path.length > 0
+        ? path.map((folder) => folder.name).join(" › ")
+        : "Library";
     },
-    [folders]
+    [folders],
   );
 
   const searching = query.trim().length > 0;
@@ -152,25 +174,48 @@ export function LibraryList({
       return [
         ...folders
           .filter((folder) => folder.name.toLowerCase().includes(needle))
-          .map((folder): Row => ({ kind: "folder", folder, location: locationOf(folder.parentId) })),
+          .map((folder): Row => ({
+            kind: "folder",
+            folder,
+            location: locationOf(folder.parentId),
+          })),
         ...scores
           .filter((score) => score.title.toLowerCase().includes(needle))
-          .map((score): Row => ({ kind: "score", score, location: locationOf(score.folderId) })),
+          .map((score): Row => ({
+            kind: "score",
+            score,
+            location: locationOf(score.folderId),
+          })),
         ...scores.flatMap((score) =>
           savedBookmarks(score)
             .filter((bookmark) => bookmark.title.toLowerCase().includes(needle))
-            .map((bookmark): Row => ({ kind: "bookmark", score, bookmark, location: score.title }))
+            .map((bookmark): Row => ({
+              kind: "bookmark",
+              score,
+              bookmark,
+              location: score.title,
+            })),
         ),
       ];
     }
     return [
-      ...childFolders(folders, currentFolderId).map((folder): Row => ({ kind: "folder", folder })),
+      ...childFolders(folders, currentFolderId).map((folder): Row => ({
+        kind: "folder",
+        folder,
+      })),
       ...scores
-        .filter((score) => resolveParentId(folders, score.folderId) === currentFolderId)
+        .filter(
+          (score) =>
+            resolveParentId(folders, score.folderId) === currentFolderId,
+        )
         .flatMap((score): Row[] => [
           { kind: "score", score },
           ...(expandedBooks.has(score.id)
-            ? savedBookmarks(score).map((bookmark): Row => ({ kind: "bookmark", score, bookmark }))
+            ? savedBookmarks(score).map((bookmark): Row => ({
+                kind: "bookmark",
+                score,
+                bookmark,
+              }))
             : []),
         ]),
     ];
@@ -213,10 +258,13 @@ export function LibraryList({
     if (!selecting) {
       return;
     }
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-      endSelection();
-      return true;
-    });
+    const subscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        endSelection();
+        return true;
+      },
+    );
     return () => subscription.remove();
   }, [endSelection, selecting]);
 
@@ -244,7 +292,7 @@ export function LibraryList({
       }
       reload();
     },
-    [onError, reload]
+    [onError, reload],
   );
 
   const handleDeleteConfirm = useCallback(() => {
@@ -254,7 +302,9 @@ export function LibraryList({
       return;
     }
     void runAndReload(() =>
-      target.kind === "score" ? deleteScore(target.score.id) : deleteFolder(target.folder.id)
+      target.kind === "score"
+        ? deleteScore(target.score.id)
+        : deleteFolder(target.folder.id),
     );
   }, [deleteTarget, runAndReload]);
 
@@ -307,8 +357,16 @@ export function LibraryList({
         ]
       : []),
     ...splitItems(target),
-    { label: "Rename", icon: PencilLine, onPress: () => setRenameTarget(target) },
-    { label: "Move to…", icon: FolderInput, onPress: () => setMoveTarget(target) },
+    {
+      label: "Rename",
+      icon: PencilLine,
+      onPress: () => setRenameTarget(target),
+    },
+    {
+      label: "Move to…",
+      icon: FolderInput,
+      onPress: () => setMoveTarget(target),
+    },
     {
       label: target.kind === "folder" ? "Delete folder" : "Delete",
       icon: Trash2,
@@ -337,7 +395,7 @@ export function LibraryList({
         setRenaming(false);
       }
     },
-    [onError, reload, renameTarget]
+    [onError, reload, renameTarget],
   );
 
   const handleMove = useCallback(
@@ -350,10 +408,10 @@ export function LibraryList({
       void runAndReload(() =>
         target.kind === "score"
           ? moveScore(target.score.id, folderId)
-          : moveFolder(target.folder.id, folderId)
+          : moveFolder(target.folder.id, folderId),
       );
     },
-    [moveTarget, runAndReload]
+    [moveTarget, runAndReload],
   );
 
   if (library === null) {
@@ -368,18 +426,32 @@ export function LibraryList({
       const count = folderItemCount({ folders, items: scores }, folder.id);
       return (
         <Pressable
-          onPress={() => onNavigate(folderPath(folders, folder.id).map((entry) => entry.id))}
-          onLongPress={selecting ? undefined : () => setActionTarget({ kind: "folder", folder })}
+          onPress={() =>
+            onNavigate(folderPath(folders, folder.id).map((entry) => entry.id))
+          }
+          onLongPress={
+            selecting
+              ? undefined
+              : () => setActionTarget({ kind: "folder", folder })
+          }
           delayLongPress={LONG_PRESS_DELAY_MS}
           className="flex-row items-center gap-3 border-b px-4 py-2.5"
           style={{ borderBottomColor: colors.border }}
         >
           <FolderIcon size={22} color={colors.controlActive} strokeWidth={2} />
           <View className="min-w-0 flex-1">
-            <Text className="text-base font-medium" style={{ color: colors.text }} numberOfLines={1}>
+            <Text
+              className="text-base font-medium"
+              style={{ color: colors.text }}
+              numberOfLines={1}
+            >
               {folder.name}
             </Text>
-            <Text className="text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>
+            <Text
+              className="text-xs"
+              style={{ color: colors.textMuted }}
+              numberOfLines={1}
+            >
               {item.location ? `${item.location} · ` : ""}
               {count} {count === 1 ? "item" : "items"}
             </Text>
@@ -401,11 +473,19 @@ export function LibraryList({
           }}
         >
           <View className="min-w-0 flex-1">
-            <Text className="text-base" style={{ color: colors.text }} numberOfLines={1}>
+            <Text
+              className="text-base"
+              style={{ color: colors.text }}
+              numberOfLines={1}
+            >
               {bookmark.title}
             </Text>
             {item.location && (
-              <Text className="text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>
+              <Text
+                className="text-xs"
+                style={{ color: colors.textMuted }}
+                numberOfLines={1}
+              >
                 in {item.location}
               </Text>
             )}
@@ -425,13 +505,17 @@ export function LibraryList({
     const Tick = ticked ? CircleCheck : Circle;
     return (
       <Pressable
-        onPress={() => (selecting ? toggleSelected(score.id) : onOpen(score.id))}
+        onPress={() =>
+          selecting ? toggleSelected(score.id) : onOpen(score.id)
+        }
         onLongPress={
-          selecting ? () => toggleSelected(score.id) : () => setActionTarget({ kind: "score", score })
+          selecting
+            ? () => toggleSelected(score.id)
+            : () => setActionTarget({ kind: "score", score })
         }
         delayLongPress={LONG_PRESS_DELAY_MS}
         accessibilityState={selecting ? { selected: ticked } : undefined}
-        className="flex-row items-center border-b py-2.5 pl-4 pr-2"
+        className="flex-row items-center gap-3 border-b py-2.5 pl-4 pr-2"
         style={{
           borderBottomColor: colors.border,
           backgroundColor: ticked ? colors.control : undefined,
@@ -446,11 +530,20 @@ export function LibraryList({
             />
           </View>
         )}
+        <ScorePreview score={score} />
         <View className="min-w-0 flex-1">
-          <Text className="text-base font-medium" style={{ color: colors.text }} numberOfLines={1}>
+          <Text
+            className="text-lg"
+            style={{ color: colors.text, fontFamily: SCORE_TITLE_FONT }}
+            numberOfLines={1}
+          >
             {score.title}
           </Text>
-          <Text className="text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>
+          <Text
+            className="text-xs"
+            style={{ color: colors.textMuted }}
+            numberOfLines={1}
+          >
             {item.location ? `${item.location} · ` : ""}
             {formatScoreDate(score.createdAt)} ·{" "}
             {bookmarkCount > 0
@@ -477,7 +570,9 @@ export function LibraryList({
     <View className="flex-1">
       {currentFolder && !searching && (
         <Pressable
-          onPress={() => onNavigate(currentPath.slice(0, -1).map((folder) => folder.id))}
+          onPress={() =>
+            onNavigate(currentPath.slice(0, -1).map((folder) => folder.id))
+          }
           accessibilityRole="button"
           accessibilityLabel={`Back to ${locationOf(currentFolder.parentId)}`}
           className="flex-row items-center gap-1 border-b py-2"
@@ -493,11 +588,19 @@ export function LibraryList({
         >
           <ChevronLeft size={20} color={colors.text} strokeWidth={2} />
           <View className="min-w-0 flex-1">
-            <Text className="text-base font-semibold" style={{ color: colors.text }} numberOfLines={1}>
+            <Text
+              className="text-base font-semibold"
+              style={{ color: colors.text }}
+              numberOfLines={1}
+            >
               {currentFolder.name}
             </Text>
             {currentPath.length > 1 && (
-              <Text className="text-xs" style={{ color: colors.textMuted }} numberOfLines={1}>
+              <Text
+                className="text-xs"
+                style={{ color: colors.textMuted }}
+                numberOfLines={1}
+              >
                 {locationOf(currentFolder.parentId)}
               </Text>
             )}
@@ -507,7 +610,10 @@ export function LibraryList({
 
       {libraryEmpty ? (
         <View className="flex-1 items-center justify-center gap-4 px-6">
-          <Text className="text-center text-base" style={{ color: colors.textMuted }}>
+          <Text
+            className="text-center text-base"
+            style={{ color: colors.textMuted }}
+          >
             Import a PDF or photos of sheet music to start.
           </Text>
           {emptyAction}
@@ -524,7 +630,10 @@ export function LibraryList({
           }
           keyboardShouldPersistTaps="handled"
           ListEmptyComponent={
-            <Text className="px-4 py-6 text-center text-base" style={{ color: colors.textMuted }}>
+            <Text
+              className="px-4 py-6 text-center text-base"
+              style={{ color: colors.textMuted }}
+            >
               {searching ? "No matching scores." : "This folder is empty."}
             </Text>
           }
@@ -544,7 +653,10 @@ export function LibraryList({
             paddingRight: 8 + insets.right,
           }}
         >
-          <Text className="flex-1 text-base font-medium" style={{ color: colors.text }}>
+          <Text
+            className="flex-1 text-base font-medium"
+            style={{ color: colors.text }}
+          >
             {selected.size} selected
           </Text>
           <Pressable
@@ -568,7 +680,10 @@ export function LibraryList({
             }}
           >
             <Trash2 size={18} color={colors.destructive} strokeWidth={2} />
-            <Text className="text-base font-medium" style={{ color: colors.destructive }}>
+            <Text
+              className="text-base font-medium"
+              style={{ color: colors.destructive }}
+            >
               Delete
             </Text>
           </Pressable>
@@ -629,11 +744,14 @@ export function LibraryList({
           folders={folders}
           currentFolderId={resolveParentId(
             folders,
-            moveTarget.kind === "folder" ? moveTarget.folder.parentId : moveTarget.score.folderId
+            moveTarget.kind === "folder"
+              ? moveTarget.folder.parentId
+              : moveTarget.score.folderId,
           )}
           isDisabled={
             moveTarget.kind === "folder"
-              ? (folderId) => !canMoveFolder(folders, moveTarget.folder.id, folderId)
+              ? (folderId) =>
+                  !canMoveFolder(folders, moveTarget.folder.id, folderId)
               : undefined
           }
           onPick={handleMove}
@@ -646,7 +764,9 @@ export function LibraryList({
           initialTitle={targetName(renameTarget)}
           saving={renaming}
           heading={renameTarget.kind === "folder" ? "Rename folder" : "Rename"}
-          placeholder={renameTarget.kind === "folder" ? "Folder name" : "Piece name"}
+          placeholder={
+            renameTarget.kind === "folder" ? "Folder name" : "Piece name"
+          }
           cancelAccessibilityLabel="Cancel rename"
           confirmAccessibilityLabel={renaming ? "Renaming" : "Rename"}
           onCancel={() => {
@@ -655,6 +775,42 @@ export function LibraryList({
             }
           }}
           onConfirm={(name) => void handleRenameConfirm(name)}
+        />
+      )}
+    </View>
+  );
+}
+
+// A title page is tall; a system is wide and short. Look a little way in for the first
+// system-shaped strip, so the preview isn't a cover or a block of title text.
+function previewStrip(score: SavedScore): SavedStrip | undefined {
+  const early = score.strips.slice(0, 8);
+  return (
+    early.find(
+      (strip) =>
+        strip.height / strip.width >= 0.18 && strip.height / strip.width <= 0.5,
+    ) ?? score.strips[0]
+  );
+}
+
+// The start of a score's first system (clef, key and opening bars), so scores are
+// easy to tell apart at a glance.
+function ScorePreview({ score }: { score: SavedScore }) {
+  const { colors, darkMode } = useTheme();
+  const first = previewStrip(score);
+  return (
+    <View
+      className="h-12 w-20 overflow-hidden rounded-md border"
+      style={{ borderColor: colors.border, backgroundColor: colors.control }}
+    >
+      {first && (
+        <MusicImage
+          source={{ uri: (first.parts?.[0] ?? first).uri }}
+          inverted={darkMode}
+          contentFit="cover"
+          contentPosition="left"
+          recyclingKey={score.id}
+          style={{ flex: 1 }}
         />
       )}
     </View>

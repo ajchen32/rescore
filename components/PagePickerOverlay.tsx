@@ -73,7 +73,7 @@ export function PagePickerOverlay({
   onCancel,
   onProcess,
 }: PagePickerOverlayProps) {
-  const { darkMode, colors } = useTheme();
+  const { darkMode, colors, darkPage } = useTheme();
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const gridColumns = Math.max(MIN_GRID_COLUMNS, Math.floor(viewportWidth / TARGET_TILE_WIDTH));
   const tileWidth =
@@ -283,7 +283,7 @@ export function PagePickerOverlay({
                 style={{
                   width: tileWidth,
                   borderColor: colors.border,
-                  backgroundColor: darkMode ? "#000000" : "#FFFFFF",
+                  backgroundColor: darkMode ? darkPage : "#FFFFFF",
                 }}
               >
                 <View style={{ opacity: selected ? 1 : 0.35 }}>

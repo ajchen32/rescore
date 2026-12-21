@@ -29,7 +29,7 @@ export function GarbageOverlay({
   onRestore,
   onClose,
 }: GarbageOverlayProps) {
-  const { colors } = useTheme();
+  const { colors, darkPage } = useTheme();
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const columns = (viewportWidth - LIST_PADDING * 2 - LIST_GAP) / 2 >= MIN_TWO_COLUMN_WIDTH ? 2 : 1;
   const previewWidth = (viewportWidth - LIST_PADDING * 2 - LIST_GAP * (columns - 1)) / columns;
@@ -83,7 +83,7 @@ export function GarbageOverlay({
                   style={{
                     width: previewWidth,
                     borderColor: colors.border,
-                    backgroundColor: inverted ? "#000000" : "#FFFFFF",
+                    backgroundColor: inverted ? darkPage : "#FFFFFF",
                   }}
                 >
                   <MusicImage
