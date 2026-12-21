@@ -19,3 +19,6 @@ r icon.svg 1024 ../icon.png
 r icon-tight.svg 48 ../favicon.png
 svg "240 300 620 413" foreground | sed 's/height="1024"/height="683"/' > splash.svg
 rsvg-convert -w 1024 splash.svg -o ../splash-icon.png
+# Dark launch screen (app.config.js uses it on a black background).
+svg "240 300 620 413" splash_dark | sed 's/height="1024"/height="683"/' > splash-dark.svg
+rsvg-convert -w 1024 splash-dark.svg -o ../splash-icon-dark.png

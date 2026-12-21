@@ -9,10 +9,11 @@ const config = {
   orientation: "default",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
+  // The launch screen is dark either way, so opening the app never flashes bright.
   splash: {
-    image: "./assets/splash-icon.png",
+    image: "./assets/splash-icon-dark.png",
     resizeMode: "contain",
-    backgroundColor: "#F2F1EE",
+    backgroundColor: "#000000",
   },
   ios: {
     supportsTablet: true,
@@ -20,7 +21,7 @@ const config = {
   },
   android: {
     adaptiveIcon: {
-      backgroundColor: "#F2F1EE",
+      backgroundColor: "#141413",
       foregroundImage: "./assets/android-icon-foreground.png",
       backgroundImage: "./assets/android-icon-background.png",
       monochromeImage: "./assets/android-icon-monochrome.png",
@@ -48,8 +49,8 @@ const config = {
     [
       "expo-splash-screen",
       {
-        backgroundColor: "#F2F1EE",
-        image: "./assets/splash-icon.png",
+        backgroundColor: "#000000",
+        image: "./assets/splash-icon-dark.png",
         imageWidth: 180,
       },
     ],
