@@ -2215,6 +2215,27 @@ GapBridge measure_gap_bridge(
   return bridge;
 }
 
+// The row in [y0, y1) that the fewest strokes cross; ties go to the row nearest `prefer`.
+int32_t least_crossed_row(
+    const std::vector<uint8_t>& binary,
+    int32_t width,
+    int32_t ink_x0,
+    int32_t y0,
+    int32_t y1,
+    int32_t prefer) {
+  int32_t best = std::clamp(prefer, y0, std::max(y0, y1 - 1));
+  int32_t best_crossings = row_crossings_from_x(binary, width, ink_x0, best);
+  for (int32_t y = y0; y < y1; ++y) {
+    const int32_t crossings = row_crossings_from_x(binary, width, ink_x0, y);
+    if (crossings < best_crossings ||
+        (crossings == best_crossings && std::abs(y - prefer) < std::abs(best - prefer))) {
+      best = y;
+      best_crossings = crossings;
+    }
+  }
+  return best;
+}
+
 struct PaddedBrace {
   TaggedRange range;
   int32_t core_y0 = 0;
@@ -2324,7 +2345,11 @@ std::vector<TaggedRange> tagged_blobs_to_ranges(
       const int32_t share_y1 = std::min(lower_core, bridge.valley_y + half_span);
       if (share_y1 > share_y0) {
         upper_edge = std::max(upper_edge, share_y1);
-        lower_edge = std::min(lower_edge, share_y0);
+        // The portrait reader cuts the upper strip at lower.range.y0, so that row
+        // is the cut readers see: put it where the fewest strokes cross. The
+        // least-ink row can run down the stems of the upper system's low notes.
+        lower_edge = least_crossed_row(
+            *binary, width, clamped_ink_x0, upper_core + 1, lower_core, bridge.valley_y);
       }
     }
 
