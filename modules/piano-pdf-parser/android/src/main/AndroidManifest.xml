@@ -13,5 +13,10 @@
         <data android:mimeType="application/pdf" />
       </intent-filter>
     </service>
+    <!-- Moose's view of the library: list, rename, move, file and delete scores; see LibraryProvider. -->
+    <provider
+      android:name="expo.modules.pianopdfparser.LibraryProvider"
+      android:authorities="com.pianopdfparser.app.library"
+      android:exported="true" />
   </application>
 </manifest>
