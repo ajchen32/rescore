@@ -9,6 +9,7 @@ Read piano sheet music on a phone. Rescore takes a PDF, a scan or photos of a sc
 - **Import:** PDFs (choose which pages to use, reorder them, and bookmark where pieces start) or photos from the gallery.
 - **Automatic slicing:** each line of music becomes its own strip. For piano, a line is a *system*: the treble and bass staves joined by a brace, which always stay together.
 - **Reader:** full screen. Tap to turn pages (the left third goes back) or swipe right to go back. Swipe up or down, or tap the small `⋯`, for a floating bar that hides itself again. You set how many strips show at once, separately for portrait and landscape, and changing it keeps your place. The reader has a dark mode and keeps the screen awake while you read.
+- **Hands-free turns (Android):** wink, pull your mouth to one side, or puff your cheeks to turn the page without leaving the keys. Off by default; see [Hands-free page turns](#hands-free-page-turns).
 - **Corrections:** in edit mode, merge a strip with the one above, split a strip at movable cut lines with adjustable overlap, or delete a strip to a restorable list of removed systems.
 - **Bookmarks:** mark where pieces, movements or passages start, either on whole pages while importing or on any strip in edit mode. Each bookmark starts on a fresh screen, and you can jump to it from the reader or straight from the library.
 - **Library:** scores save automatically. Search covers every score, folder and bookmark, and folders can hold other folders.
@@ -39,6 +40,22 @@ PDF page / photo
 The slicer lives in [`modules/piano-pdf-parser/cpp`](modules/piano-pdf-parser/cpp). It binarizes each page, finds the thin vertical brace to the left of each system, and grows a strip around it. Pages without braces fall back to a row-profile method. Strip edges are placed on rows that no ink crosses where possible. Short lines of marks, such as pedal signs, dynamics or tempo words, go with the nearer system. Neighbouring strips overlap on purpose, so notation that crosses a boundary is still readable.
 
 Each strip also keeps its position on the page. The reader uses that to keep indented systems indented, to line up merged strips by their barlines, and to anchor bookmarks so they survive merging, splitting and deleting. Scores, folders and bookmarks are saved on the device, in the app's own storage.
+
+## Hands-free page turns
+
+Android only. Choose a gesture under **Hands-free** in the reader's `⋯` menu:
+
+| Gesture | Turns |
+|---|---|
+| Wink one eye | right eye forward, left eye back |
+| Pull your mouth to one side | right forward, left back |
+| Puff your cheeks | forward only |
+
+Left and right can be swapped. How strong a gesture must be and how long it must be held are adjustable, with live meters to help set them. There is also an experimental mode that turns the page when you look from the bottom right back up to the top left.
+
+The front camera runs only while a gesture is chosen and the reader is open. An on-device MediaPipe model finds the face in each frame, about 20 times a second at most. Frames are then dropped: nothing is saved or sent.
+
+The first few frames set a baseline for your own face, which keeps adapting as you play. A wink has to close one eye clearly more than the other, compared with how open each usually is, so ordinary blinks don't turn the page. Each gesture must also be held briefly, and fires once until your face relaxes.
 
 ## Results
 
